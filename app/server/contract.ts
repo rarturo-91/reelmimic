@@ -34,7 +34,11 @@ const fix = obj({ status: str, issue: str });
 const fixes = either(arr(fix), obj({ fixes: arr(fix) }, ['fixes']));
 
 const SCHEMAS: [RegExp, Check][] = [
-  [/(^|\/)analysis\/route\.json$/, obj({ engine: str, style: str })],
+  [/(^|\/)analysis\/route\.json$/, obj({
+    engine: str,
+    style: str,
+    candidates: arr(obj({ engine: str, style: str, similarity: num, recommended: bool, why: str }, ['engine', 'similarity'])),
+  })],
   [/(^|\/)plan\.json$/, obj({
     title: str, version: either(num, str),
     characters: arr(obj({ id: str, name: str, file: str }, ['id'])),

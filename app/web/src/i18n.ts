@@ -172,6 +172,17 @@ const EN: Record<string, string> = {
   '立即下載模型': 'Download model now',
   '請上傳語音複製用的參考音檔': 'Please upload a voice sample audio file',
   '已連結製作技能': 'Linked production skill',
+  '刪除專案': 'Delete project',
+  '本地旁白（Qwen3-TTS）': 'Local voiceover (Qwen3-TTS)',
+  '不啟用': 'Off',
+  '神經網路語音（英／西）': 'Neural voice (EN / ES)',
+  '複製我的聲音（Base）': 'Clone voice (Base)',
+  '語氣指示（選填，例如：溫暖有活力、節奏明快）': 'Style / tone instruction (optional, e.g., warm & energetic)',
+  '尚未下載 Qwen3-TTS-12Hz-1.7B-CustomVoice 模型：開始流程前將自動下載並通知你': 'Qwen3-TTS-12Hz-1.7B-CustomVoice is not downloaded yet: it will download automatically before the workflow starts',
+  'Qwen3-TTS-12Hz-1.7B-CustomVoice 模型已就緒': 'Qwen3-TTS-12Hz-1.7B-CustomVoice is ready',
+  '正在下載 Qwen3-TTS-12Hz-1.7B-CustomVoice 模型…': 'Downloading Qwen3-TTS-12Hz-1.7B-CustomVoice model…',
+  '可選製作技能（依與參考片相似度排序）': 'Production skill options (ranked by reference similarity)',
+  '推薦': 'Recommended',
 };
 // text with numbers / names in it
 const EN_RE: [RegExp, string][] = [
@@ -340,6 +351,17 @@ const ES: Record<string, string> = {
   '立即下載模型': 'Descargar modelo ahora',
   '請上傳語音複製用的參考音檔': 'Sube un audio de muestra para clonar la voz',
   '已連結製作技能': 'Skill de producción vinculado',
+  '刪除專案': 'Eliminar proyecto',
+  '本地旁白（Qwen3-TTS）': 'Voz local (Qwen3-TTS)',
+  '不啟用': 'Desactivado',
+  '神經網路語音（英／西）': 'Voz neural (EN / ES)',
+  '複製我的聲音（Base）': 'Clonar voz (Base)',
+  '語氣指示（選填，例如：溫暖有活力、節奏明快）': 'Instrucción de tono (opcional, ej.: cálido y energético)',
+  '尚未下載 Qwen3-TTS-12Hz-1.7B-CustomVoice 模型：開始流程前將自動下載並通知你': 'El modelo Qwen3-TTS-12Hz-1.7B-CustomVoice no está descargado: se descargará automáticamente antes de iniciar el flujo',
+  'Qwen3-TTS-12Hz-1.7B-CustomVoice 模型已就緒': 'Modelo Qwen3-TTS-12Hz-1.7B-CustomVoice listo',
+  '正在下載 Qwen3-TTS-12Hz-1.7B-CustomVoice 模型…': 'Descargando modelo Qwen3-TTS-12Hz-1.7B-CustomVoice…',
+  '可選製作技能（依與參考片相似度排序）': 'Opciones de skill de producción (por similitud con la referencia)',
+  '推薦': 'Recomendado',
 };
 const ES_RE: [RegExp, string][] = [
   [/^約 (\d+)–(\d+) 分鐘$/, 'unos $1–$2 min'], [/^約 ([\d.]+)–([\d.]+) 小時$/, 'unas $1–$2 h'],

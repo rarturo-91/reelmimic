@@ -681,3 +681,19 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -.022e
 .voice-notice.ok { background: var(--green-soft); color: var(--green); }
 .voice-notice.warn { background: var(--orange-soft); color: var(--orange); }
 .voice-notice.busy { background: var(--accent-soft); color: var(--accent-ink); }
+.voice-modes { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.voice-row select { padding: 7px 10px; border-radius: var(--r-sm); border: 1px solid var(--sep); background: var(--surface); color: var(--label); font-size: 13px; }
+.pcard .th { position: relative; }
+.pcard-del { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; opacity: 0; transition: opacity .15s, background .15s; z-index: 2; }
+.pcard:hover .pcard-del, .pcard-del:focus-visible { opacity: 1; }
+.pcard-del:hover { background: var(--red); }
+.cand-box { margin-top: 12px; padding-top: 12px; border-top: .5px solid var(--sep); }
+.cand-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.cand-card { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--r-sm); border: 1.5px solid var(--sep); background: var(--surface-2); text-align: left; color: inherit; cursor: pointer; transition: border-color .15s, background .15s; }
+.cand-card:hover:not(:disabled) { border-color: var(--accent); }
+.cand-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.cand-card:disabled { opacity: .65; cursor: default; }
+.cand-top { display: flex; align-items: center; gap: 6px; }
+.cand-pct { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent-ink); }
+.cand-bar { height: 5px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.cand-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }

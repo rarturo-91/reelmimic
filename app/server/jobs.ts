@@ -20,10 +20,10 @@ import { stopPrerenders } from './prerender.ts';
 import { ensureQwenTtsModel, getQwenTtsStatus } from './qwen-tts.ts';
 import * as runner from './runner.ts';
 import { active, run } from './runner.ts';
-import { L, PROJECTS, ROOT, ROUND_RANGE, chat, cleanRounds, diskWarning, dirOf, jpath, listFiles, load, log, now, oneOf, pipe, presetRounds, qualityOf, readJSON, readText, recentLog, rounds, save, setStage, update } from './store.ts';
+import { L, PROJECTS, ROOT, ROUND_RANGE, chat, cleanRounds, diskWarning, dirOf, forgetLog, jpath, listFiles, load, log, now, oneOf, pipe, presetRounds, qualityOf, readJSON, readText, recentLog, rounds, save, setStage, update } from './store.ts';
 import { step } from './turn.ts';
 import { DEFAULT_QUALITY, QUALITIES, ROUND_KEYS } from '../shared/types.ts';
-import type { AgentKind, ChatMessage, EngineSnapshot, Job, JobSavedStyle, Lang, Plan, ProjectSummary, Quality, Reference, Review, RoundKey, Rounds, Snapshot, Stage, VoiceCloneConfig } from '../shared/types.ts';
+import type { AgentKind, ChatMessage, EngineSnapshot, Job, JobSavedStyle, Lang, Plan, ProjectSummary, Quality, Reference, Review, RoundKey, Rounds, RouteCandidate, Snapshot, Stage, VoiceCloneConfig, VoiceoverConfig } from '../shared/types.ts';
 import type { Production } from './types.ts';
 
 export { ROUND_KEYS };
@@ -81,12 +81,63 @@ export function projectTitle(title: string | undefined, brief: string, lang: Lan
   return Array.from(name).slice(0, 40).join('');
 }
 
-export function createJob({ id, title, agent, brief, reference, lang = 'zh-TW', settings = {}, quality = DEFAULT_QUALITY, savedStyle, voiceClone }: { id: string; title: string; agent: AgentKind; brief: string; reference: Reference; lang?: Lang; settings?: Partial<Rounds>; quality?: Quality; savedStyle?: JobSavedStyle; voiceClone?: VoiceCloneConfig }) {
+export function createJob({ id, title, agent, brief, reference, lang = 'zh-TW', settings = {}, quality = DEFAULT_QUALITY, savedStyle, voiceClone, voiceover }: { id: string; title: string; agent: AgentKind; brief: string; reference: Reference; lang?: Lang; settings?: Partial<Rounds>; quality?: Quality; savedStyle?: JobSavedStyle; voiceClone?: VoiceCloneConfig; voiceover?: VoiceoverConfig }) {
   const d = dirOf(id); mkdirSync(join(d, 'inputs'), { recursive: true }); mkdirSync(join(d, 'analysis'), { recursive: true });
   writeFileSync(join(d, 'brief.md'), brief || '');
-  const job: Job = { id, title, agent, lang, reference, settings, quality, ...(savedStyle ? { savedStyle } : {}), ...(voiceClone ? { voiceClone } : {}), stage: 'new', sessionId: null, sessions: {}, createdAt: now(), chat: [], log: [], needs: [], waived: [], pipeline: {} };
+  const job: Job = { id, title, agent, lang, reference, settings, quality, ...(savedStyle ? { savedStyle } : {}), ...(voiceClone ? { voiceClone } : {}), ...(voiceover ? { voiceover } : {}), stage: 'new', sessionId: null, sessions: {}, createdAt: now(), chat: [], log: [], needs: [], waived: [], pipeline: {} };
   save(job);
   return job;
+}
+
+export async function deleteJob(id: string): Promise<boolean> {
+  if (!/^[\w-]+$/.test(id) || !existsSync(dirOf(id))) return false;
+  cancel(id);
+  const deadline = Date.now() + 500;
+  while (active(id) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  rmSync(dirOf(id), { recursive: true, force: true, maxRetries: 6, retryDelay: 150 });
+  forgetLog(id);
+  return true;
+}
+
+export function selectEngine(id: string, engine: string, style?: string): Snapshot {
+  const clean = String(engine || '').trim();
+  if (!/^[\w-]+$/.test(clean)) throw new Error('invalid engine name');
+  const d = dirOf(id);
+  const routePath = join(d, 'analysis', 'route.json');
+  const route = readJSON<{ engine?: string; style?: string; confidence?: number; candidates?: RouteCandidate[]; [k: string]: unknown }>(routePath) || {};
+  const candidates = Array.isArray(route.candidates) ? route.candidates : [];
+  const match = candidates.find((c) => c && c.engine === clean);
+  const hasSkill = existsSync(join(ROOT, '.claude', 'skills', clean, 'SKILL.md'));
+  if (!hasSkill && !match) throw new Error(`unknown production skill: ${clean}`);
+
+  const nextStyle = (style && style.trim()) || match?.style || route.style;
+  const maxSim = candidates.reduce((m, c) => Math.max(m, Number(c?.similarity || 0)), 0);
+  const updatedRoute = {
+    ...route,
+    engine: clean,
+    ...(nextStyle ? { style: nextStyle } : {}),
+    ...(match && typeof match.similarity === 'number' ? { confidence: Math.round(match.similarity) / 100 } : {}),
+    ...(candidates.length ? { candidates: candidates.map((c) => ({ ...c, recommended: c.similarity === maxSim })) } : {}),
+  };
+  mkdirSync(join(d, 'analysis'), { recursive: true });
+  writeFileSync(routePath, JSON.stringify(updatedRoute, null, 2));
+
+  const planPath = join(d, 'plan.json');
+  const plan = readJSON<Record<string, unknown>>(planPath);
+  if (plan) {
+    plan.engine = clean;
+    if (nextStyle) plan.style = nextStyle;
+    writeFileSync(planPath, JSON.stringify(plan, null, 2));
+  }
+  chat(id, 'system', L(
+    id,
+    `已切換製作技能為：${clean}${match?.similarity != null ? `（相似度 ${Math.round(match.similarity)}%）` : ''}`,
+    `Switched production skill to ${clean}${match?.similarity != null ? ` (${Math.round(match.similarity)}% similarity)` : ''}.`,
+    `Skill de producción cambiado a ${clean}${match?.similarity != null ? ` (${Math.round(match.similarity)}% de similitud)` : ''}.`,
+  ));
+  return snapshot(id);
 }
 
 export function setRounds(id: string, input: Record<string, unknown>) {
@@ -147,7 +198,7 @@ export function autoResume(ids: string[], gapMs = 5000) {
 export const start = (id: string) => run(id, async () => {
   const d = dirOf(id), j = load(id);
   if (j.voiceClone?.engine === 'qwen3-tts') {
-    const st = await getQwenTtsStatus();
+    const st = await getQwenTtsStatus('base');
     if (!st.modelDownloaded) {
       chat(id, 'system', L(
         id,
@@ -155,7 +206,7 @@ export const start = (id: string) => run(id, async () => {
         'Qwen3-TTS-12Hz-1.7B-Base is not downloaded yet. Downloading automatically before starting the workflow…',
         'El modelo Qwen3-TTS-12Hz-1.7B-Base no está instalado localmente. Descargando automáticamente antes de iniciar el flujo…',
       ));
-      const dl = await ensureQwenTtsModel((line) => log(id, { type: 'text', text: line }));
+      const dl = await ensureQwenTtsModel('base', (line) => log(id, { type: 'text', text: line }));
       if (!dl.ok) {
         setStage(id, 'error', { failed: 'new', error: dl.error || 'Failed to download Qwen3-TTS-12Hz-1.7B-Base' });
         return;
@@ -165,6 +216,28 @@ export const start = (id: string) => run(id, async () => {
         'Qwen3-TTS-12Hz-1.7B-Base 下載完成，開始執行流程。',
         'Qwen3-TTS-12Hz-1.7B-Base downloaded and ready. Starting workflow…',
         'Qwen3-TTS-12Hz-1.7B-Base descargado y listo. Iniciando el flujo…',
+      ));
+    }
+  }
+  if (j.voiceover?.engine === 'qwen3-tts-custom') {
+    const st = await getQwenTtsStatus('custom');
+    if (!st.modelDownloaded) {
+      chat(id, 'system', L(
+        id,
+        '尚未下載 Qwen3-TTS-12Hz-1.7B-CustomVoice 模型，開始流程前將自動下載…',
+        'Qwen3-TTS-12Hz-1.7B-CustomVoice is not downloaded yet. Downloading automatically before starting the workflow…',
+        'El modelo Qwen3-TTS-12Hz-1.7B-CustomVoice no está instalado localmente. Descargando automáticamente antes de iniciar el flujo…',
+      ));
+      const dl = await ensureQwenTtsModel('custom', (line) => log(id, { type: 'text', text: line }));
+      if (!dl.ok) {
+        setStage(id, 'error', { failed: 'new', error: dl.error || 'Failed to download Qwen3-TTS-12Hz-1.7B-CustomVoice' });
+        return;
+      }
+      chat(id, 'system', L(
+        id,
+        'Qwen3-TTS-12Hz-1.7B-CustomVoice 下載完成，開始執行流程。',
+        'Qwen3-TTS-12Hz-1.7B-CustomVoice downloaded and ready. Starting workflow…',
+        'Qwen3-TTS-12Hz-1.7B-CustomVoice descargado y listo. Iniciando el flujo…',
       ));
     }
   }

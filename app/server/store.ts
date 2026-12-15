@@ -105,6 +105,10 @@ export function recentLog(id: string): LogEvent[] {
   return list;
 }
 const unwritableLog = new Set<string>();
+export function forgetLog(id: string) {
+  recent.delete(id);
+  unwritableLog.delete(id);
+}
 export function log(id: string, ev: LogEntry) {
   const e = { ts: now(), ...ev }, list = recentLog(id);
   list.push(e); if (list.length > LOG_KEEP) list.splice(0, list.length - LOG_KEEP);

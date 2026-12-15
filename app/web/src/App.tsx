@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_QUALITY } from '../../shared/types.ts';
-import type { AgentKind, AgentStatus, Config, ProjectSummary, QwenTtsStatus, Quality, SavedStyle } from '../../shared/types.ts';
+import { DEFAULT_QUALITY, QWEN_CUSTOM_SPEAKERS } from '../../shared/types.ts';
+import type { AgentKind, AgentStatus, Config, ProjectSummary, QwenTtsStatus, QwenTtsVariant, Quality, SavedStyle } from '../../shared/types.ts';
 import { api } from './api.ts';
 import { I, BrandMark, Orb, Seg, AutoText, ago, RoundsEditor, QualityPicker, QUALITY_INFO, estimate } from './ui.tsx';
 import type { IconName, RoundValues } from './ui.tsx';
@@ -69,6 +69,11 @@ const HOW: [IconName, string, string][] = [['scan', '拆解風格', '剪法、�
 function Home({ agents }: { agents?: Partial<AgentStatus> }) {
   const [list, setList] = useState<ProjectSummary[] | null>(null);
   useEffect(() => { api.projects().then((l) => setList(l.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')))).catch(() => setList([])); }, []);
+  const removeProject = async (e: React.MouseEvent, p: ProjectSummary) => {
+    e.preventDefault(); e.stopPropagation();
+    if (!confirm(`確定要刪除「${p.title}」與其所有已產生的檔案嗎？`)) return;
+    try { await api.deleteProject(p.id); setList((prev) => (prev || []).filter((x) => x.id !== p.id)); } catch {}
+  };
   return (
     <main className="home">
       <section className="hero fade-in">
@@ -82,7 +87,11 @@ function Home({ agents }: { agents?: Partial<AgentStatus> }) {
         <div className="section-title"><h2>專案</h2><span className="small faint">{list.length}</span></div>
         <div className="plist">{list.map((p, i) => (
           <a key={p.id} className="pcard fade-in" onMouseEnter={(e) => { const v = e.currentTarget.querySelector('video'); if (v) { v.currentTime = 3; v.play().catch(() => {}); } }} onMouseLeave={(e) => e.currentTarget.querySelector('video')?.pause()} style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }} href={`#/p/${p.id}`}>
-            <div className="th" style={{ backgroundImage: p.thumb ? `url("${api.file(p.id, p.thumb)}")` : undefined }}>{p.stage === 'done' && <video muted loop playsInline preload="none" src={api.file(p.id, 'out/video.mp4')} onError={(e) => e.currentTarget.remove()} />}<Status stage={p.stage} /></div>
+            <div className="th" style={{ backgroundImage: p.thumb ? `url("${api.file(p.id, p.thumb)}")` : undefined }}>
+              {p.stage === 'done' && <video muted loop playsInline preload="none" src={api.file(p.id, 'out/video.mp4')} onError={(e) => e.currentTarget.remove()} />}
+              <Status stage={p.stage} />
+              <button type="button" className="pcard-del" title="刪除專案" aria-label="刪除專案" onClick={(e) => removeProject(e, p)}><I n="x" s={2.2} /></button>
+            </div>
             <div className="meta"><b>{p.title}</b><div className="small faint" style={{ marginTop: 2 }}>{agentName(p.agent)} · {ago(p.updatedAt)}{p.needs ? ` · ${p.needs} 項待你提供` : ''}</div></div>
           </a>))}</div>
       </section>}
@@ -99,17 +108,20 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
   const [quality, setQuality] = useState<Quality>(DEFAULT_QUALITY), [qualityOpen, setQualityOpen] = useState(false);
   const [styles, setStyles] = useState<SavedStyle[]>([]), [styleId, setStyleId] = useState<string>('');
   const [styleVariation, setStyleVariation] = useState(''), [varyName, setVaryName] = useState(''), [autoVary, setAutoVary] = useState(false), [savingVary, setSavingVary] = useState(false), [varySavedMsg, setVarySavedMsg] = useState('');
-  const [voiceClone, setVoiceClone] = useState(false), [voiceFile, setVoiceFile] = useState<File | null>(null), [voiceRefText, setVoiceRefText] = useState(''), [qwenStatus, setQwenStatus] = useState<QwenTtsStatus | null>(null);
+  const [voiceMode, setVoiceMode] = useState<'none' | 'neural' | 'clone'>('none');
+  const [voiceSpeaker, setVoiceSpeaker] = useState<string>('Aiden'), [voiceLang, setVoiceLang] = useState<'English' | 'Spanish'>('Spanish'), [voiceInstruct, setVoiceInstruct] = useState('');
+  const [voiceFile, setVoiceFile] = useState<File | null>(null), [voiceRefText, setVoiceRefText] = useState(''), [qwenStatus, setQwenStatus] = useState<QwenTtsStatus | null>(null);
   const voicePick = useRef<HTMLInputElement>(null);
   useEffect(() => { api.config().then(setConfig).catch(() => {}); api.styles().then(setStyles).catch(() => {}); }, []);
   useEffect(() => {
-    if (!voiceClone) return;
+    if (voiceMode === 'none') { setQwenStatus(null); return; }
+    const variant: QwenTtsVariant = voiceMode === 'neural' ? 'custom' : 'base';
     let alive = true;
-    const poll = () => api.qwenTtsStatus().then((st) => { if (alive) setQwenStatus(st); }).catch(() => {});
+    const poll = () => api.qwenTtsStatus(variant).then((st) => { if (alive) setQwenStatus(st); }).catch(() => {});
     poll();
     const id = setInterval(() => { if (qwenStatus?.state === 'downloading') poll(); }, 2500);
     return () => { alive = false; clearInterval(id); };
-  }, [voiceClone, qwenStatus?.state]);
+  }, [voiceMode, qwenStatus?.state]);
   const preset = config?.presets?.[quality], defaults = preset ? { castRounds: preset.castRounds, chunkRounds: preset.chunkRounds, finalRounds: preset.finalRounds } : null;
   const customRounds = Object.entries(rounds).filter(([, v]) => v != null);
   const pick = useRef<HTMLInputElement>(null), assets = useRef<HTMLInputElement>(null);
@@ -122,7 +134,7 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
   }, [agents, agent]);
   const validUrl = /^https?:\/\//.test(url.trim());
   const selectedStyle = styles.find((x) => x.id === styleId) || null;
-  const ok = (file || validUrl || !!selectedStyle) && brief.trim() && (!voiceClone || !!voiceFile) && !busy;
+  const ok = (file || validUrl || !!selectedStyle) && brief.trim() && (voiceMode !== 'clone' || !!voiceFile) && !busy;
   const setVideo = (f: File | null | undefined) => { if (f && f.type.startsWith('video/')) { setFile(f); setUrl(''); setLinkMode(false); setErr(''); } else if (f) setErr('請選擇影片檔（mp4 / mov / webm）'); };
   const saveModifiedStyle = async () => {
     if (!selectedStyle || !styleVariation.trim() || savingVary) return;
@@ -143,7 +155,8 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
     if (selectedStyle) f.append('styleId', selectedStyle.id);
     if (selectedStyle && autoVary) f.append('autoVary', '1');
     if (selectedStyle && styleVariation.trim()) f.append('styleVariation', styleVariation.trim());
-    if (voiceClone && voiceFile) { f.append('voiceClone', '1'); f.append('voiceSample', voiceFile); if (voiceRefText.trim()) f.append('voiceRefText', voiceRefText.trim()); }
+    if (voiceMode === 'clone' && voiceFile) { f.append('voiceMode', 'clone'); f.append('voiceClone', '1'); f.append('voiceSample', voiceFile); if (voiceRefText.trim()) f.append('voiceRefText', voiceRefText.trim()); }
+    if (voiceMode === 'neural') { f.append('voiceMode', 'neural'); f.append('voiceSpeaker', voiceSpeaker); f.append('voiceLang', voiceLang); if (voiceInstruct.trim()) f.append('voiceInstruct', voiceInstruct.trim()); }
     f.append('brief', brief); f.append('agent', agent); f.append('quality', quality); f.append('lang', document.documentElement.lang || 'zh-TW');
     inputs.forEach((x) => f.append('inputs', x));
     customRounds.forEach(([k, v]) => f.append(k, String(v)));
@@ -211,11 +224,44 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
           </div>
         )}
         <div className="voice-box">
-          <label className="auto-vary-check" style={{ marginTop: 0 }}>
-            <input type="checkbox" checked={voiceClone} onChange={(e) => setVoiceClone(e.target.checked)} />
-            <span>本地語音複製（Qwen3-TTS 1.7B）</span>
-          </label>
-          {voiceClone && (
+          <div className="voice-modes" role="radiogroup" aria-label="本地旁白語音">
+            <span className="eyebrow">本地旁白（Qwen3-TTS）</span>
+            <div className="seg" style={{ flexWrap: 'wrap' }}>
+              <button type="button" className={voiceMode === 'none' ? 'on' : ''} onClick={() => setVoiceMode('none')}>不啟用</button>
+              <button type="button" className={voiceMode === 'neural' ? 'on' : ''} onClick={() => setVoiceMode('neural')}>神經網路語音（英／西）</button>
+              <button type="button" className={voiceMode === 'clone' ? 'on' : ''} onClick={() => setVoiceMode('clone')}>複製我的聲音（Base）</button>
+            </div>
+          </div>
+          {voiceMode === 'neural' && (
+            <div className="voice-body fade-in">
+              <div className="voice-row">
+                <select value={voiceLang} onChange={(e) => setVoiceLang(e.target.value as 'English' | 'Spanish')}>
+                  <option value="Spanish">Español (Spanish)</option>
+                  <option value="English">English</option>
+                </select>
+                <select value={voiceSpeaker} onChange={(e) => setVoiceSpeaker(e.target.value)}>
+                  {QWEN_CUSTOM_SPEAKERS.map((sp) => <option key={sp} value={sp}>{sp}</option>)}
+                </select>
+                <input placeholder="語氣指示（選填，例如：溫暖有活力、節奏明快）" value={voiceInstruct} onChange={(e) => setVoiceInstruct(e.target.value)} />
+              </div>
+              {qwenStatus && (
+                <div className={`voice-notice ${qwenStatus.modelDownloaded ? 'ok' : qwenStatus.state === 'downloading' ? 'busy' : 'warn'}`}>
+                  {qwenStatus.state === 'downloading' ? (
+                    <><span className="spin-ring" style={{ width: 12, height: 12 }} /><span>正在下載 Qwen3-TTS-12Hz-1.7B-CustomVoice 模型…</span></>
+                  ) : qwenStatus.modelDownloaded ? (
+                    <><I n="check" s={2.4} /><span>Qwen3-TTS-12Hz-1.7B-CustomVoice 模型已就緒</span></>
+                  ) : (
+                    <>
+                      <I n="alert" s={2.2} />
+                      <span className="grow">尚未下載 Qwen3-TTS-12Hz-1.7B-CustomVoice 模型：開始流程前將自動下載並通知你</span>
+                      <button type="button" className="btn sm" onClick={() => api.downloadQwenTts('custom').then(setQwenStatus).catch(() => {})}>立即下載模型</button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {voiceMode === 'clone' && (
             <div className="voice-body fade-in">
               <div className="voice-row">
                 <button type="button" className={`btn sm ${voiceFile ? 'on' : ''}`} onClick={() => voicePick.current!.click()}>
@@ -234,7 +280,7 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
                     <>
                       <I n="alert" s={2.2} />
                       <span className="grow">尚未下載 Qwen3-TTS-12Hz-1.7B-Base 模型：開始流程前將自動下載並通知你</span>
-                      <button type="button" className="btn sm" onClick={() => api.downloadQwenTts().then(setQwenStatus).catch(() => {})}>立即下載模型</button>
+                      <button type="button" className="btn sm" onClick={() => api.downloadQwenTts('base').then(setQwenStatus).catch(() => {})}>立即下載模型</button>
                     </>
                   )}
                 </div>

@@ -1,5 +1,5 @@
 // Thin client for the ReelMimic server.
-import type { AgentStatus, Config, ProjectSummary, QwenTtsStatus, Quality, RoundKey, SavedStyle, ServerEvent, Snapshot } from '../../shared/types.ts';
+import type { AgentStatus, Config, ProjectSummary, QwenTtsStatus, QwenTtsVariant, Quality, RoundKey, SavedStyle, ServerEvent, Snapshot } from '../../shared/types.ts';
 import type { MessageMeta } from './types.ts';
 type Ok = { ok: true };
 const j = async <T>(r: Response): Promise<T> => { const d: unknown = await r.json().catch(() => ({})); if (!r.ok) throw new Error((d as { error?: string }).error || r.statusText); return d as T; };
@@ -7,6 +7,8 @@ export const api = {
   agents: (refresh = false) => fetch(refresh ? '/api/agents?refresh=1' : '/api/agents').then(j<AgentStatus>),
   projects: () => fetch('/api/projects').then(j<ProjectSummary[]>),
   project: (id: string) => fetch(`/api/projects/${id}`).then(j<Snapshot>),
+  deleteProject: (id: string) => fetch(`/api/projects/${id}`, { method: 'DELETE' }).then(j<Ok>),
+  selectEngine: (id: string, body: { engine: string; style?: string }) => fetch(`/api/projects/${id}/engine`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(j<Snapshot>),
   create: (form: FormData) => fetch('/api/projects', { method: 'POST', body: form }).then(j<{ id: string }>),
   addInputs: (id: string, form: FormData, to?: string | null, forInput?: string) => fetch(`/api/projects/${id}/inputs?${new URLSearchParams({ ...(to ? { to } : {}), ...(forInput ? { for: forInput } : {}) })}`, { method: 'POST', body: form }).then(j<Snapshot & { saved: string[] }>),
   message: (id: string, text: string, meta?: MessageMeta) => fetch(`/api/projects/${id}/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, meta }) }).then(j<Ok>),
@@ -26,8 +28,8 @@ export const api = {
   saveStyle: (id: string, body: { name?: string; variation?: string }) => fetch(`/api/projects/${id}/save-style`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(j<SavedStyle>),
   varyStyle: (id: string, body: { name?: string; variation: string }) => fetch(`/api/styles/${encodeURIComponent(id)}/variation`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(j<SavedStyle>),
   deleteStyle: (id: string) => fetch(`/api/styles/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(j<Ok>),
-  qwenTtsStatus: () => fetch('/api/tts/qwen/status').then(j<QwenTtsStatus>),
-  downloadQwenTts: () => fetch('/api/tts/qwen/download', { method: 'POST' }).then(j<QwenTtsStatus>),
+  qwenTtsStatus: (variant: QwenTtsVariant = 'base') => fetch(`/api/tts/qwen/status?variant=${variant}`).then(j<QwenTtsStatus>),
+  downloadQwenTts: (variant: QwenTtsVariant = 'base') => fetch('/api/tts/qwen/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ variant }) }).then(j<QwenTtsStatus>),
   // onOpen also runs when the browser reconnects on its own (server restart, laptop sleep): events from the gap are not resent
   events: (id: string, fn: (ev: ServerEvent) => void, onOpen?: () => void) => { const es = new EventSource(`/api/projects/${id}/events`); es.onmessage = (m: MessageEvent<string>) => fn(JSON.parse(m.data) as ServerEvent); if (onOpen) es.onopen = onOpen; return () => es.close(); },
   // encode each path segment ('#' would start the fragment, '%' makes a malformed URI); agents on Windows may write '\' as separator

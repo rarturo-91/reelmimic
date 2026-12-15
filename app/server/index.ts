@@ -9,6 +9,7 @@ import { createAgentCache } from './agents-cache.ts';
 import * as J from './jobs.ts';
 import { ensureQwenTtsModel, getQwenTtsStatus } from './qwen-tts.ts';
 import * as S from './styles.ts';
+import { QWEN_CUSTOM_SPEAKERS, type QwenTtsVariant } from '../shared/types.ts';
 // Ctrl+C / kill: stop the agents first (the next start marks their turns interrupted, and Retry resumes them)
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { J.stopAll(); setTimeout(() => process.exit(0), 800); });
 
@@ -34,11 +35,12 @@ app.get('/api/projects', (req, res) => res.json(J.listJobs()));
 
 // New project: a reference (file upload, URL, or saved styleId) + brief + agent, optional music / assets / lyrics / voiceSample files.
 app.post('/api/projects', upload.fields([{ name: 'reference', maxCount: 1 }, { name: 'inputs', maxCount: 20 }, { name: 'voiceSample', maxCount: 1 }]), (req, res) => {
-  const { url, brief = '', agent = 'antigravity', title, styleId = '', autoVary, styleVariation = '', voiceClone, voiceRefText = '' } = req.body;
+  const { url, brief = '', agent = 'antigravity', title, styleId = '', autoVary, styleVariation = '', voiceClone, voiceRefText = '', voiceMode = '', voiceSpeaker = 'Aiden', voiceLang = 'English', voiceInstruct = '' } = req.body;
   const lang = ['zh-TW', 'en', 'zh-CN', 'es'].includes(req.body.lang) ? req.body.lang : 'zh-TW';
   const files = req.files as Record<string, Upload[]> | undefined, ref = files?.reference?.[0], voiceFile = files?.voiceSample?.[0];
   const saved = styleId ? S.getStyle(String(styleId)) : null;
-  const useVoiceClone = voiceClone === '1' || voiceClone === 'true' || voiceClone === true;
+  const useVoiceClone = voiceMode === 'clone' || (!voiceMode && (voiceClone === '1' || voiceClone === 'true' || voiceClone === true));
+  const useNeuralVoice = voiceMode === 'neural';
   if (styleId && !saved) return res.status(404).json({ error: 'no such saved style' });
   if (!ref && !isUrl(url) && !saved) return res.status(400).json({ error: '請上傳參考影片或貼上影片連結' });
   if (useVoiceClone && !voiceFile) return res.status(400).json({ error: '請上傳語音複製用的參考音檔' });
@@ -56,10 +58,13 @@ app.post('/api/projects', upload.fields([{ name: 'reference', maxCount: 1 }, { n
   const id = slug();
   const varyFlag = autoVary === '1' || autoVary === 'true' || autoVary === true;
   const voiceRel = voiceFile ? `inputs/voice_ref${extname(voiceFile.originalname) || '.wav'}` : '';
+  const speaker = QWEN_CUSTOM_SPEAKERS.includes(voiceSpeaker as (typeof QWEN_CUSTOM_SPEAKERS)[number]) ? String(voiceSpeaker) : 'Aiden';
+  const vLang = voiceLang === 'Spanish' ? 'Spanish' : 'English';
   const job = J.createJob({
     id, title: J.projectTitle(title, brief, lang), agent, brief, lang, settings, quality,
     ...(saved ? { savedStyle: { id: saved.id, name: saved.name, ...(styleVariation ? { variation: String(styleVariation) } : {}), ...(varyFlag ? { autoVary: true } : {}) } } : {}),
     ...(useVoiceClone && voiceFile ? { voiceClone: { engine: 'qwen3-tts', model: 'Qwen/Qwen3-TTS-12Hz-1.7B-Base', refAudio: voiceRel, ...(String(voiceRefText || '').trim() ? { refText: String(voiceRefText).trim() } : {}) } } : {}),
+    ...(useNeuralVoice ? { voiceover: { engine: 'qwen3-tts-custom', model: 'Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice', speaker, language: vLang, ...(String(voiceInstruct || '').trim() ? { instruct: String(voiceInstruct).trim() } : {}) } } : {}),
     reference: ref ? { type: 'file', src: 'inputs/reference' + (extname(ref.originalname) || '.mp4') } : isUrl(url) ? { type: 'url', src: url.trim() } : { type: 'style', src: saved!.id },
   });
   if (ref) renameSync(ref.path, join(J.dirOf(id), job.reference.src));
@@ -70,10 +75,14 @@ app.post('/api/projects', upload.fields([{ name: 'reference', maxCount: 1 }, { n
   res.json({ id });
 });
 
-app.get('/api/tts/qwen/status', async (req, res) => { res.json(await getQwenTtsStatus()); });
+app.get('/api/tts/qwen/status', async (req, res) => {
+  const variant: QwenTtsVariant = req.query.variant === 'custom' ? 'custom' : 'base';
+  res.json(await getQwenTtsStatus(variant));
+});
 app.post('/api/tts/qwen/download', async (req, res) => {
-  void ensureQwenTtsModel().catch(() => {});
-  res.json(await getQwenTtsStatus());
+  const variant: QwenTtsVariant = (req.body?.variant || req.query.variant) === 'custom' ? 'custom' : 'base';
+  void ensureQwenTtsModel(variant).catch(() => {});
+  res.json(await getQwenTtsStatus(variant));
 });
 
 app.get('/api/styles', (req, res) => res.json(S.listStyles()));
@@ -97,6 +106,18 @@ app.delete('/api/styles/:id', (req, res) => {
 });
 
 app.get('/api/projects/:id', (req, res) => { if (guard(res, req.params.id)) res.json(J.snapshot(req.params.id)); });
+app.delete('/api/projects/:id', async (req, res) => {
+  if (!guard(res, req.params.id)) return;
+  try { await J.deleteJob(req.params.id); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ error: (e as Error).message }); }
+});
+app.post('/api/projects/:id/engine', (req, res) => {
+  const { id } = req.params;
+  if (!guard(res, id)) return;
+  if (J.busy(id)) return res.status(409).json({ error: 'agent 正在工作中，請等這一輪完成' });
+  try { res.json(J.selectEngine(id, String(req.body?.engine || ''), req.body?.style ? String(req.body.style) : undefined)); }
+  catch (e) { res.status(400).json({ error: (e as Error).message }); }
+});
 
 // Extra inputs later (e.g. the user finds their song file during plan review).
 // ?to=attachments → chat attachments (inputs/attachments/, timestamped so repeats don't overwrite); returns the saved paths

@@ -62,11 +62,30 @@ export interface JobSavedStyle {
   autoVary?: boolean;
 }
 
+export type QwenTtsVariant = 'base' | 'custom';
+export const QWEN_CUSTOM_SPEAKERS = ['Aiden', 'Ryan', 'Serena', 'Vivian', 'Dylan', 'Eric', 'Ono_Anna', 'Sohee', 'Uncle_Fu'] as const;
+
 export interface VoiceCloneConfig {
   engine: 'qwen3-tts';
   model: 'Qwen/Qwen3-TTS-12Hz-1.7B-Base';
   refAudio: string;
   refText?: string;
+}
+
+export interface VoiceoverConfig {
+  engine: 'qwen3-tts-custom';
+  model: 'Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice';
+  speaker: string;
+  language: 'English' | 'Spanish';
+  instruct?: string;
+}
+
+export interface RouteCandidate {
+  engine: string;
+  style?: string;
+  similarity: number;
+  recommended?: boolean;
+  why?: string;
 }
 
 export interface QwenTtsStatus {
@@ -154,6 +173,7 @@ export interface Job {
   quality?: Quality;   // missing on projects made before modes existed: they ran the 'fine' line
   savedStyle?: JobSavedStyle;
   voiceClone?: VoiceCloneConfig;
+  voiceover?: VoiceoverConfig;
   stage: Stage;
   failed?: Stage | null;
   error?: string | null;

@@ -1,6 +1,6 @@
 // Web-only views of the agent-written JSON that shared/types.ts leaves open (plan shots, report, critique, lyrics…).
 // Only the fields the UI reads; everything is optional unless the page can't render without it.
-import type { Snapshot, Plan, PlanCharacter, ChatMessage } from '../../shared/types.ts';
+import type { Snapshot, Plan, PlanCharacter, ChatMessage, RouteCandidate } from '../../shared/types.ts';
 
 export type Camera = { move: string; lens?: number | string; from?: { fill?: number | null }; to?: { fill?: number | null }; pace?: string };
 export type Shot = {
@@ -28,7 +28,7 @@ export type Report = {
   audio?: { bpm?: number; present?: boolean; silent?: boolean };
   pacing?: { count?: number; mean_shot_s?: number; mean_shot_beats?: number };
 };
-export type Route = { engine?: string; style?: string; medium?: string; confidence?: number; why?: string[] };
+export type Route = { engine?: string; style?: string; medium?: string; confidence?: number; why?: string[]; candidates?: RouteCandidate[] };
 export type MustFix = { shot?: string; time?: number | null; issue: string; fix?: string };
 export type PeakVerdict = { id: string; ours?: number[]; ref?: number[]; strip?: string; verdict?: 'ours_better' | 'equal' | 'ref_better'; why?: string };
 export type Critique = { pass?: boolean; summary?: string; scores?: Record<string, number>; must_fix?: (MustFix | null)[]; peaks?: PeakVerdict[] };

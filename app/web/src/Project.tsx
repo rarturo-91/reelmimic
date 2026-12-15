@@ -56,12 +56,16 @@ export function Project({ id }: { id: string }) {
   ].filter((t): t is { k: string; label: string; ico: IconName; badge?: [string, string] | null } => !!t);
   const auto = ['producing', 'needs_input'].includes(job.stage) && P.phase && P.phase !== 'final' ? 'pipe' : s.video ? 'result' : P.phase ? 'pipe' : s.plan ? 'plan' : 'ref';
   const cur = tabs.some((t) => t.k === tab) ? tab : tabs.some((t) => t.k === auto) ? auto : tabs[0]?.k;
+  const removeProject = async () => {
+    if (!confirm(`確定要刪除「${s.plan?.title || job.title}」與其所有已產生的檔案嗎？`)) return;
+    try { await api.deleteProject(id); location.hash = '#/'; } catch {}
+  };
   return (
     <main className="page">
       <a className="back" href="#/"><I n="back" s={2.2} />專案</a>
       <div className="p-head">
         <div className="grow"><h1>{s.plan?.title || job.title}</h1>{s.plan?.title && <div className="brief-line">{s.plan.logline || s.brief}</div>}</div>
-        <div className="p-head-r">{s.quality && <QualityButton id={id} q={s.quality} stage={job.stage} durS={s.plan?.format?.duration_s} />}{s.rounds && <RoundsButton id={id} r={s.rounds} pauses={s.quality !== 'fast'} />}<Status stage={job.stage} /></div>
+        <div className="p-head-r">{s.quality && <QualityButton id={id} q={s.quality} stage={job.stage} durS={s.plan?.format?.duration_s} />}{s.rounds && <RoundsButton id={id} r={s.rounds} pauses={s.quality !== 'fast'} />}<Status stage={job.stage} /><button type="button" className="btn sm danger" onClick={removeProject}><I n="x" s={2.2} />刪除專案</button></div>
       </div>
       <div className="progress">
         {STEPS.map((x, i) => {
@@ -80,8 +84,8 @@ export function Project({ id }: { id: string }) {
             {cur === 'result' && <Result s={s} file={file} onZoom={onZoom} />}
             {cur === 'pipe' && <Pipeline s={s} file={file} onZoom={onZoom} />}
             {cur === 'pipe' && !job.pipeline?.phase && s.checks.length > 0 && <div className="card"><div className="card-h"><h2>審查影格</h2></div><div className="gallery">{s.checks.slice(0, 12).map((c) => <img key={c} className="shot-img" src={file(c)} onClick={() => onZoom(file(c))} />)}</div></div>}
-            {cur === 'plan' && <Plan s={s} file={file} job={job} onTag={setTag} onZoom={onZoom} />}
-            {cur === 'ref' && <Analysis id={id} s={s} file={file} onZoom={onZoom} />}
+            {cur === 'plan' && <Plan id={id} s={s} file={file} job={job} working={working} onTag={setTag} onZoom={onZoom} />}
+            {cur === 'ref' && <Analysis id={id} s={s} file={file} working={working} onZoom={onZoom} />}
             {!tabs.length && !working && <div className="card empty"><Orb size={44} idle /><div><b>還沒有內容</b><div className="small muted">拆解開始後，結果會出現在這裡。</div></div></div>}
           </div>
         </div>
@@ -109,9 +113,9 @@ function LiveBanner({ id, job }: { id: string; job: Job }) {
 }
 
 // ---------- analysis ----------
-function Analysis({ id, s, file, onZoom }: { id: string; s: SnapshotView; file: FileUrl; onZoom: Zoom }) {
+function Analysis({ id, s, file, working, onZoom }: { id: string; s: SnapshotView; file: FileUrl; working: boolean; onZoom: Zoom }) {
   const r = s.report!, a = r.audio || {}, p = r.pacing || {};
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(true), [switching, setSwitching] = useState(false);
   const [, setLangTick] = useState(0);
   useEffect(() => { const off = onLang(() => setLangTick((n) => n + 1)); return () => { off(); }; }, []);
   const [saveOpen, setSaveOpen] = useState(false), [sName, setSName] = useState(''), [sVar, setSVar] = useState(''), [saving, setSaving] = useState(false), [savedAs, setSavedAs] = useState('');
@@ -120,6 +124,14 @@ function Analysis({ id, s, file, onZoom }: { id: string; s: SnapshotView; file: 
     try { const st = await api.saveStyle(id, { name: sName.trim() || undefined, variation: sVar.trim() || undefined }); setSavedAs(st.name); setSaveOpen(false); }
     catch {}
     setSaving(false);
+  };
+  const canSwitch = !working && !['producing', 'critiquing', 'revising', 'done'].includes(s.job.stage);
+  const candidates = (s.route?.candidates || []).slice().sort((x, y) => (y.similarity || 0) - (x.similarity || 0));
+  const pickEngine = async (engine: string, style?: string) => {
+    if (!canSwitch || switching || engine === s.route?.engine) return;
+    setSwitching(true);
+    try { await api.selectEngine(id, { engine, style }); } catch {}
+    setSwitching(false);
   };
   return (
     <section className="card">
@@ -144,6 +156,28 @@ function Analysis({ id, s, file, onZoom }: { id: string; s: SnapshotView; file: 
         <div className="grow"><div className="eyebrow">判定風格</div><div className="name">{translateStyleText(s.route.style || '')}</div><div className="small muted">製作技能 <b style={{ color: 'var(--accent-ink)' }}>{s.route.engine}</b>{s.route.medium && ` · ${translateStyleText(s.route.medium)}`}{s.job.savedStyle && <> · <span className="cap ok" style={{ marginLeft: 4 }}>已連結製作技能</span></>}</div>
           {open && <ul>{(s.route.why || []).map((w, i) => <li key={i}>{translateStyleText(w)}</li>)}</ul>}</div>
       </div>}
+      {candidates.length > 0 && (
+        <div className="cand-box">
+          <div className="small faint" style={{ marginBottom: 8 }}>可選製作技能（依與參考片相似度排序）</div>
+          <div className="cand-list">
+            {candidates.map((c, idx) => {
+              const active = c.engine === s.route?.engine, rec = c.recommended ?? idx === 0;
+              return (
+                <button key={c.engine} type="button" className={`cand-card ${active ? 'on' : ''}`} disabled={!canSwitch || switching} onClick={() => pickEngine(c.engine, c.style)}>
+                  <div className="cand-top">
+                    <b data-no-i18n>{c.engine}</b>
+                    <span className="sp" />
+                    {rec && <span className="cap ok">推薦</span>}
+                    <span className="cand-pct">{Math.round(c.similarity)}%</span>
+                  </div>
+                  <div className="cand-bar"><i style={{ width: `${Math.max(0, Math.min(100, c.similarity))}%` }} /></div>
+                  {c.why && <div className="small muted">{translateStyleText(c.why)}</div>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {open && <>
         <div className="widgets" style={{ marginTop: 14 }}>
           <W v={`${r.video.duration.toFixed(1)}s`} k={`${r.video.width}×${r.video.height} · ${r.video.fps}fps`} />
@@ -173,12 +207,19 @@ function camText(x: ShotData) {
   const parts = [MOVES[c.move] || c.move, c.lens && `${c.lens}mm`, f('from') && `主體 ${f('from')}${f('to') && f('to') !== f('from') ? '→' + f('to') : ''}`, c.pace && `速度 ${c.pace}`].filter(Boolean);
   return (x.camera_note ? x.camera_note + '　' : '') + (parts.length ? `〔${parts.join(' · ')}〕` : '');
 }
-function Plan({ s, file, job, onTag, onZoom }: { s: SnapshotView; file: FileUrl; job: Job; onTag: (t: Tag) => void; onZoom: Zoom }) {
-  const P = s.plan!, [sel, setSel] = useState<string | null>(null), [allAssets, setAllAssets] = useState(false);
+function Plan({ id, s, file, job, working, onTag, onZoom }: { id: string; s: SnapshotView; file: FileUrl; job: Job; working: boolean; onTag: (t: Tag) => void; onZoom: Zoom }) {
+  const P = s.plan!, [sel, setSel] = useState<string | null>(null), [allAssets, setAllAssets] = useState(false), [switching, setSwitching] = useState(false);
   const shots = P.shots || [];
   const total = P.format?.duration_s || Math.max(...shots.map((x) => x.end_s || 0), 1);
   const review = job.stage === 'plan_review';
   const palette = P.look?.palette || [];
+  const candidates = (s.route?.candidates || []).slice().sort((x, y) => (y.similarity || 0) - (x.similarity || 0));
+  const pickEngine = async (engine: string, style?: string) => {
+    if (!review || working || switching || engine === (P.engine || s.route?.engine)) return;
+    setSwitching(true);
+    try { await api.selectEngine(id, { engine, style }); } catch {}
+    setSwitching(false);
+  };
   return (
     <div>
       <section className="card">
@@ -188,6 +229,27 @@ function Plan({ s, file, job, onTag, onZoom }: { s: SnapshotView; file: FileUrl;
           {P.style && <span className="cap">{P.style}</span>}{P.engine && <span className="cap">{P.engine}</span>}
           {P.format && <span className="cap">{P.format.width}×{P.format.height}</span>}<span className="cap">{total}s · {shots.length} 鏡</span>
         </div>
+        {review && candidates.length > 0 && (
+          <div className="cand-box" style={{ marginTop: 12 }}>
+            <div className="small faint" style={{ marginBottom: 6 }}>可選製作技能（依與參考片相似度排序）</div>
+            <div className="cand-list">
+              {candidates.map((c, idx) => {
+                const active = c.engine === (P.engine || s.route?.engine), rec = c.recommended ?? idx === 0;
+                return (
+                  <button key={c.engine} type="button" className={`cand-card ${active ? 'on' : ''}`} disabled={working || switching} onClick={() => pickEngine(c.engine, c.style)}>
+                    <div className="cand-top">
+                      <b data-no-i18n>{c.engine}</b>
+                      <span className="sp" />
+                      {rec && <span className="cap ok">推薦</span>}
+                      <span className="cand-pct">{Math.round(c.similarity)}%</span>
+                    </div>
+                    <div className="cand-bar"><i style={{ width: `${Math.max(0, Math.min(100, c.similarity))}%` }} /></div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="look">
           <div><div className="sub-h" style={{ marginTop: 0 }}>畫面</div>{palette.length > 0 && <div className="swatches">{palette.map((c) => <span key={c} title={c} style={{ background: c }} />)}</div>}
             <p>{P.look?.medium}{P.look?.color_arc && <><br />色彩弧線：{P.look.color_arc}</>}</p></div>

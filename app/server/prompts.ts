@@ -52,7 +52,7 @@ const HEADER = (p: BaseVars, role = '導演') => `你是「風格克隆影片工
 ${process.env.PYTHON && process.env.PYTHON !== 'python' ? `這台電腦的 Python 指令是 \`${process.env.PYTHON}\`：下面（和 skill 文件）寫 python 的地方都用它執行。
 ` : ''}這一輪只做下面指定的步驟，做完就停，最後用 3–6 行${LANG_NAME[p.lang] || '繁體中文'}回報重點（不要貼整份檔案）。${p.lang && p.lang !== 'zh-TW' ? `
 使用者的介面語言是 ${LANG_NAME[p.lang]}：回報、風格拆解（analysis/STYLE.md、analysis/route.json 的 why）與企劃裡給人看的文字（plan.json、STORYBOARD.md）都用${LANG_NAME[p.lang]}寫；影片裡的字幕與旁白語言照使用者的需求。` : ''}
-${p.voiceClone ? `本專案啟用了本地語音複製（Qwen3-TTS-12Hz-1.7B-Base）：旁白配音請使用 \`python ${SKILL}/scripts/qwen_tts_clone.py --ref-audio "${p.dir}/${p.voiceClone.refAudio}"${p.voiceClone.refText ? ` --ref-text "${p.voiceClone.refText.replace(/"/g, '\\"')}"` : ''} --text "..." --out ...\` 合成（不要再要求使用者手動找配音）。\n` : ''}若 ${p.dir}/build/engine/<engine>/SNAPSHOT.json 已存在（來自已儲存風格），代表製作技能已直接連結就緒，可直接使用該快照。\n${RULES}
+${p.voiceClone ? `本專案啟用了本地語音複製（Qwen3-TTS-12Hz-1.7B-Base）：旁白配音請使用 \`python ${SKILL}/scripts/qwen_tts_clone.py --ref-audio "${p.dir}/${p.voiceClone.refAudio}"${p.voiceClone.refText ? ` --ref-text "${p.voiceClone.refText.replace(/"/g, '\\"')}"` : ''} --text "..." --out ...\` 合成（不要再要求使用者手動找配音）。\n` : ''}${p.voiceover ? `本專案啟用了本地神經網路旁白（Qwen3-TTS-12Hz-1.7B-CustomVoice）：旁白配音請使用 \`python ${SKILL}/scripts/qwen_tts_clone.py --model custom --speaker "${p.voiceover.speaker}" --lang "${p.voiceover.language}"${p.voiceover.instruct ? ` --instruct "${p.voiceover.instruct.replace(/"/g, '\\"')}"` : ''} --text "..." --out ...\` 合成（不要再要求使用者手動找配音）。\n` : ''}若 ${p.dir}/build/engine/<engine>/SNAPSHOT.json 已存在（來自已儲存風格），代表製作技能已直接連結就緒，可直接使用該快照。\n${RULES}
 ${SPEED}
 若 ${p.dir}/analysis/STYLE.md 內含有 \`## Style Variation\` 或 \`## Autonomous Creative Variation\` 區塊，請務必在企劃與製作時嚴格套用其中的風格變化指示（例如自主變化配色、字體、運鏡與繪畫風格，同時保留原有的節奏與品質）。`;
 
@@ -116,8 +116,8 @@ ${p.brief}
      "why_it_works": "一句話：為什麼這一刻打得到人" } ]。沒有音樂的參考片也要找出最強的 1 刻（笑點爆發、揭露、反轉）。
    STYLE.md 加一節「高潮」摘要 peaks.json。
 3. 讀 ${SKILL}/styles/*.md（跳過 _TEMPLATE.md 與 _disabled/；目前只做 2D）。參考片是 3D 時選最接近的 2D 風格並在 why 明說。
-   依辨識特徵打分選風格與 engine，寫 analysis/route.json（含 medium）。都不符合時選最接近的 engine，new_style_proposed: true，
-   並把建議的風格檔寫在 analysis/proposed_style_<name>.md（skills 目錄唯讀）。使用者指定風格或工具時以使用者為準。`,
+   依辨識特徵打分評估多個可行的 2D 製作技能（至少列出 3 個候選），在 analysis/route.json 寫入 \`candidates\` 陣列（每項含 \`engine\`、\`style\`、\`similarity\` 0–100 整數百分比、最高相似度的加上 \`recommended: true\`、以及簡短 \`why\`），並以最高相似度的選項作為 \`engine\`（除非使用者明確指定其他技能）。
+   都不符合時選最接近的 engine，new_style_proposed: true，並把建議的風格檔寫在 analysis/proposed_style_<name>.md（skills 目錄唯讀）。使用者指定風格或工具時以使用者為準。`,
 
   plan: (p) => `${HEADER(p)}
 

@@ -47,7 +47,7 @@ export interface TurnResult { ok: boolean; why?: Why; text?: string; missing?: s
 const LIMIT = /usage limit|rate limit|hit your limit|limit reached|quota|credit balance/i;
 export async function turn<P extends Phase>(id: string, phase: P, vars: StepVars[P], must: string[], { session = 'director', who }: TurnOpts = {}): Promise<TurnResult> {
   const j = load(id), d = dirOf(id), signal = signalOf(id);
-  const p = { dir: relative(ROOT, d).replace(/\\/g, '/'), brief: readText(join(d, 'brief.md')) || '', inputs: listFiles(id, 'inputs', /./), config: CONFIG, lang: j.lang || 'zh-TW', quality: qualityOf(j), ...(j.voiceClone ? { voiceClone: j.voiceClone } : {}), ...vars };
+  const p = { dir: relative(ROOT, d).replace(/\\/g, '/'), brief: readText(join(d, 'brief.md')) || '', inputs: listFiles(id, 'inputs', /./), config: CONFIG, lang: j.lang || 'zh-TW', quality: qualityOf(j), ...(j.voiceClone ? { voiceClone: j.voiceClone } : {}), ...(j.voiceover ? { voiceover: j.voiceover } : {}), ...vars };
   const before = must.map((f) => mtime(join(d, f)));
   const sid = session === 'fresh' ? undefined : session === 'director' ? j.sessionId : (j.sessions || {})[session];
   const label = who || (session === 'fresh' ? 'reviewer' : session);

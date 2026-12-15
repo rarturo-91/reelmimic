@@ -1,5 +1,5 @@
 // Server-only shapes: build/production.json (written by the director at setup) and the variables each agent step gets.
-import type { Config, Issue, Lang, Quality, NeedRequest, PlanCharacter, VoiceCloneConfig } from '../shared/types.ts';
+import type { Config, Issue, Lang, Quality, NeedRequest, PlanCharacter, VoiceCloneConfig, VoiceoverConfig } from '../shared/types.ts';
 
 export interface Chunk { id: string; shots: string[] }
 export interface CastMember { id: string; name?: string; file: string; sheet: string }
@@ -22,7 +22,7 @@ export interface Critique { must_fix?: { shot?: string; time?: number; issue: st
 type NoVars = Record<never, never>;
 
 // Every prompt gets these…
-export interface BaseVars { dir: string; brief: string; inputs: string[]; config: Config; lang: Lang; quality: Quality; voiceClone?: VoiceCloneConfig }
+export interface BaseVars { dir: string; brief: string; inputs: string[]; config: Config; lang: Lang; quality: Quality; voiceClone?: VoiceCloneConfig; voiceover?: VoiceoverConfig }
 // …plus the variables of its own step.
 export interface StepVars {
   style: NoVars;
