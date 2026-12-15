@@ -9,13 +9,17 @@
 
 **Show it a video you love. Get a new video in the same style.**
 
-Open-source AI video style cloning for 2D animation and motion graphics, made by Claude Code or Codex agents.
+Open-source AI video style cloning for 2D animation and motion graphics, powered by Antigravity, Claude Code, or Codex agents.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-7A6BFF)](LICENSE)
+[![Antigravity](https://img.shields.io/badge/Antigravity-supported-4285F4)](https://antigravity.google)
 [![Claude Code](https://img.shields.io/badge/Claude_Code-supported-E86BD2)](https://docs.anthropic.com/en/docs/claude-code)
 [![Codex CLI](https://img.shields.io/badge/Codex_CLI-supported-FF9D5C)](https://github.com/openai/codex)
 ![Node 22.18+](https://img.shields.io/badge/node-22.18%2B-5B57F0)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-5B57F0)
+
+> [!IMPORTANT]
+> **About this fork:** This is a fork of [edenfunf/reelmimic](https://github.com/edenfunf/reelmimic) created to run ReelMimic natively with **Google Antigravity** (`agy` CLI + `.agents/hooks.json` lifecycle harness) and to add additional features and options on top of upstream.
 
 **English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
@@ -138,18 +142,17 @@ No. It learns the technique only. Footage, characters, logos and assets from the
 
 ## Getting started
 
-You'll need Node.js 22.18+, Python 3.10+, FFmpeg, Chrome, and either
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex CLI](https://github.com/openai/codex) (logged in).
+You'll need Node.js 22.18+, Python 3.10+, FFmpeg, Chrome, and at least one of **Antigravity CLI (`agy`)**, [Claude Code](https://docs.anthropic.com/en/docs/claude-code), or [Codex CLI](https://github.com/openai/codex) (logged in).
 
 ```bash
-git clone https://github.com/edenfunf/reelmimic.git && cd reelmimic
+git clone https://github.com/rarturo-91/reelmimic.git && cd reelmimic
 ./install.sh      # on Windows, double-click install.bat
 ./start.sh        # on Windows, double-click start.bat
 ```
 
 Then open <http://localhost:4318>. The install script checks your setup and tells you if anything's missing. You can run
-the check again any time with `cd app && npm run doctor`. Claude Code picks up the skills in this repo on its own, and
-Codex reads `AGENTS.md`, so there's nothing else to set up.
+the check again any time with `cd app && npm run doctor`. Antigravity picks up `AGENTS.md` and `.agents/hooks.json`
+automatically, Claude Code picks up `.claude/skills/` and `.claude/settings.json`, and Codex reads `AGENTS.md`.
 
 ### Your first video
 
@@ -169,7 +172,8 @@ committed. See [`secrets.example.json`](secrets.example.json) for the format.
 | `YATING_KEY` | Yating's Taiwanese Mandarin voices, for narration |
 | `ELEVENLABS_API_KEY` | Optional ElevenLabs TTS for workflows using the shared audio engine; also install `elevenlabs` in ReelMimic's configured Python environment |
 | `PIXABAY_KEY`, `FREESOUND_KEY` | More images, music and sound effects you're allowed to use (optional, Openverse works without a key) |
-| `FFMPEG_DIR`, `CHROME_PATH`, `CODEX_BIN`, `PYTHON` | Where to find these tools if they're not on your PATH |
+| `FFMPEG_DIR`, `CHROME_PATH`, `CODEX_BIN`, `AGY_BIN`, `PYTHON` | Where to find these tools if they're not on your PATH |
+| `AGY_MODEL`, `AGY_EFFORT` | Optional model and reasoning effort (`low\|medium\|high\|xhigh\|max`) overrides for Antigravity CLI |
 | `CODEX_SANDBOX` | Codex sandbox mode (default `danger-full-access`, like Claude Code with Bash allowed; `workspace-write` blocks the Chrome renderer) |
 | `BUILDERS`, `MAX_AGENTS` | How many agents work on one video at once (default 6), and the limit across all projects (default 12) |
 | `PORT` | Web port (default 4318) |
