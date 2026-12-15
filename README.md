@@ -81,19 +81,34 @@ The whole thing runs on your own computer, with your own Claude Code or Codex.
 - **You can see what it's doing.** What each agent is thinking, what it ran, which frames it looked at. The full log is there too.
 - **Comment right on the video.** When it's done, scrub to any second and type a note. Send them all at once.
 - **New styles are just Markdown.** One file per style, no code.
-- **Three languages.** 繁體中文, English and 简体中文, switch in the top right.
+- **Four languages.** Español, English, 繁體中文 and 简体中文, switch in the top right.
+
+## Additional features in this fork
+
+Compared to upstream `edenfunf/reelmimic`, this fork adds:
+
+- **Native Google Antigravity support (`agy` CLI + lifecycle harness):** Run ReelMimic directly with Antigravity (`--input-format stream-json --output-format stream-json`) alongside Claude Code and Codex, with full UI parity (status indicator, agent picker, tool labels, frame thumbnails) and native `.agents/hooks.json` guardrails (`PreToolUse`, `PostToolUse`, `PreInvocation`, `Stop`).
+- **Saved styles library with visual thumbnails & linked production skill (skip analysis):** Save any analyzed or finished project's style (with a preview thumbnail and a frozen snapshot of its production engine skill) and reuse it directly on new videos to skip `analyzing`, `styling`, and re-discovering the engine.
+- **Automatic `@username` naming from social links:** Styles created from TikTok, Instagram, YouTube, X/Twitter, or Threads links are automatically saved under the creator's `@username` (extracted from the URL or `yt-dlp` metadata).
+- **Style variations (saved as modified styles):** Type how you want to modify a saved style (e.g., palette, typography, mood) and save it as a new modified style in your library.
+- **Autonomous creative variation toggle:** A checkbox under saved styles lets the project preserve the saved style's pacing and structure while autonomously varying colors, typography, camera/motion details, and drawing aesthetics.
+- **Spanish interface (`Español`):** Full Spanish translation in the web UI (including detected style descriptions), server messages, and AI director prompts.
+- **Local voice cloning (`Qwen3-TTS-12Hz-1.7B-Base`):** Before starting a project, upload a short voice sample (plus optional transcript) to clone a voice locally; if `Qwen/Qwen3-TTS-12Hz-1.7B-Base` is not cached yet, ReelMimic notifies you and downloads it automatically before starting the workflow.
+- **Local-first pipeline optimizations (less CLI/LLM usage):** Deterministic steps (`motion_score.py from-ref` + `compile`, `look.mts` contact sheets/scans, and `compare.py` `style_distance.json`) run locally on the server before invoking agents, cutting unnecessary CLI turns and token usage.
+- **Three.js 2D engine (`three-2d`):** Hardware-accelerated orthographic WebGL 2D engine (`.claude/skills/three-2d/` + `three-2d-motion` style) wired directly to Motion Score (`Score.cam`) and `render.mjs`, validated with `compare.py` (75.3% overall similarity, 95.5% structure, 84.7% camera, 100% peaks at ~57 ms/frame).
 
 ## Good to know
 
-- **2D only, seven drawing engines:** vector / motion graphics (built on
+- **2D only, eight drawing engines:** vector / motion graphics (built on
   [HyperFrames](https://github.com/heygen-com/hyperframes)), hand-painted watercolor (built on
-  [painted-animation](https://github.com/tuzhechen2005/painted-animation)), crayon picture book, pixel art, paper
-  cut-out stop-motion, whiteboard doodle, and anime cel. The newer five are young and have had less real-world use than
+  [painted-animation](https://github.com/tuzhechen2005/painted-animation)), Three.js 2D orthographic WebGL
+  (`three-2d`), crayon picture book, pixel art, paper
+  cut-out stop-motion, whiteboard doodle, and anime cel. The newer engines are young and have had less real-world use than
   the first two. When a reference doesn't match a known style, it uses the closest engine and writes up a proposal
   for a new style.
 - **It takes a while.** A 30–60 second video usually takes 1–3.5 hours after you approve the plan, depending on the
   length and the look. Watercolor and crayon are the slowest, because every frame is painted with brushes.
-- **It uses your AI plan.** All the work runs through your Claude Code or Codex account, so it counts toward that
+- **It uses your AI plan.** All the work runs through your Antigravity, Claude Code, or Codex account, so it counts toward that
   account's usage. If you hit a limit, the job pauses and can pick up where it stopped.
 - **Tested mostly on Windows.** macOS and Linux should work, but they've had less testing. Issues are welcome.
 - **No real people.** It makes animation, not live-action footage of real people.

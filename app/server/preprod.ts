@@ -4,8 +4,10 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { aborted, spawnTool } from './runner.ts';
-import { CANCELLED, L, PY, ROOT, SCRIPTS, chat, diskWarning, dirOf, load, log, noPython, readJSON, setStage, update } from './store.ts';
+import { CANCELLED, CONFIG, L, PY, ROOT, SCRIPTS, chat, diskWarning, dirOf, load, log, noPython, readJSON, setStage, update } from './store.ts';
+import { runLocalPreAssets } from './local-ops.ts';
 import { step, turn } from './turn.ts';
+import { extractSocialHandle, saveStyleFromProject } from './styles.ts';
 import type { Plan } from '../shared/types.ts';
 
 function analyze(id: string): Promise<boolean> {
@@ -36,6 +38,14 @@ export async function fromAnalysis(id: string) {
 const STYLE_OUT = ['analysis/STYLE.md', 'analysis/route.json', 'analysis/peaks.json'];   // peaks: the reference's goosebump moments
 export async function fromStyle(id: string) {
   if (!(await step(id, 'styling', 'style', {}, STYLE_OUT, 'styled'))) return;
+  try {
+    const j = load(id);
+    if (j.reference.type === 'url') {
+      const rep = readJSON<Record<string, unknown>>(join(dirOf(id), 'analysis', 'report.json'));
+      const handle = extractSocialHandle(j.reference.src, rep);
+      if (handle) saveStyleFromProject(id, { name: handle });
+    }
+  } catch {}
   await preProduction(id);
 }
 
@@ -45,9 +55,17 @@ export async function preProduction(id: string) {
   const plan = readJSON<Plan>(join(d, 'plan.json')) || {};
   const chars = (plan.characters || []).filter((c): c is typeof c & { file: string } => !!(c && c.id && c.file && /^build\//.test(c.file)));
   const needAssets = (plan.assets || []).some((a) => a && a.status === 'to_fetch');
+  let assetsPromise: Promise<{ what: string; ok: boolean }> | null = null;
+  if (needAssets) {
+    assetsPromise = (async () => {
+      if (CONFIG.localFirst && (await runLocalPreAssets(id))) return { what: '素材', ok: true };
+      const r = await turn(id, 'pre_assets', {}, ['assets/fetched.json'], { session: 'fresh', who: 'assets' });
+      return { what: '素材', ok: r.ok };
+    })();
+  }
   const work = [
     ...chars.map((c) => turn(id, 'pre_cast', { character: c }, [c.file], { session: `cast-${c.id}`, who: `cast-${c.id}` }).then((r) => ({ what: `角色 ${c.name || c.id}`, ok: r.ok }))),
-    ...(needAssets ? [turn(id, 'pre_assets', {}, ['assets/fetched.json'], { session: 'fresh', who: 'assets' }).then((r) => ({ what: '素材', ok: r.ok }))] : []),
+    ...(assetsPromise ? [assetsPromise] : []),
   ];
   if (work.length) chat(id, 'system', L(id, `企劃核心完成，${chars.length ? `${chars.length} 個角色` : ''}${chars.length && needAssets ? '和' : ''}${needAssets ? '素材' : ''}同時製作中`,
     `Plan core done. Now drafting ${[chars.length ? `${chars.length} character${chars.length > 1 ? 's' : ''}` : '', needAssets ? 'the assets' : ''].filter(Boolean).join(' and ')} in parallel`));

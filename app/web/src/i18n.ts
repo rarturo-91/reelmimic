@@ -7,6 +7,7 @@ import type { Lang } from '../../shared/types.ts';
 import type { ConverterFunction } from 'opencc-js/t2cn';
 
 export const LANGS: { id: Lang; label: string; short: string }[] = [
+  { id: 'es', label: 'Español', short: 'ES' },
   { id: 'en', label: 'English', short: 'EN' },
   { id: 'zh-TW', label: '繁體中文', short: '繁' },
   { id: 'zh-CN', label: '简体中文', short: '简' },
@@ -145,6 +146,32 @@ const EN: Record<string, string> = {
   '贏過參考片': 'Beats the reference',
   '輸給參考片': 'Loses to the reference',
   '降鏡': 'Tilt down',
+  // ---- saved styles & variations ----
+  '已儲存風格': 'Saved styles',
+  '不使用儲存風格': 'Do not use a saved style',
+  '套用此風格後可直接略過參考影片分析': 'Skip reference analysis when using a saved style',
+  '風格變化（選填）': 'Style variation (optional)',
+  '描述你想如何調整這個風格，例如：改成霓虹賽博龐克配色、粗體手寫字幕…': 'Describe how to modify this style (e.g., neon cyberpunk palette, bold hand-lettered captions…)',
+  '儲存為修改風格': 'Save as modified style',
+  '已儲存修改風格': 'Saved modified style',
+  '自主變化（色彩、字體、動作與畫風）': 'Autonomous variation (color, typography, motion & drawing)',
+  '勾選後會保留節奏結構，並自動微調配色、字體、運鏡動作與繪畫風格': 'Keeps the pacing structure while autonomously varying color, typography, motion, and drawing style',
+  '儲存風格': 'Save style',
+  '風格名稱': 'Style name',
+  '風格已儲存，之後可直接套用': 'Style saved for future videos',
+  '修改風格名稱（可留空）': 'Modified style name (optional)',
+  '輸入要修改的方式': 'Enter how you want to modify the style',
+  '刪除風格': 'Delete style',
+  // ---- Qwen3-TTS voice cloning ----
+  '本地語音複製（Qwen3-TTS 1.7B）': 'Local voice cloning (Qwen3-TTS 1.7B)',
+  '上傳參考音檔（3–30 秒清晰人聲）': 'Upload voice sample (3–30 s clean speech)',
+  '參考音檔逐字稿（選填，可提升複製準確度）': 'Sample transcript (optional, improves accuracy)',
+  '尚未下載 Qwen3-TTS-12Hz-1.7B-Base 模型：開始流程前將自動下載並通知你': 'Qwen3-TTS-12Hz-1.7B-Base is not downloaded yet: it will download automatically before the workflow starts',
+  'Qwen3-TTS-12Hz-1.7B-Base 模型已就緒': 'Qwen3-TTS-12Hz-1.7B-Base is ready',
+  '正在下載 Qwen3-TTS-12Hz-1.7B-Base 模型…': 'Downloading Qwen3-TTS-12Hz-1.7B-Base model…',
+  '立即下載模型': 'Download model now',
+  '請上傳語音複製用的參考音檔': 'Please upload a voice sample audio file',
+  '已連結製作技能': 'Linked production skill',
 };
 // text with numbers / names in it
 const EN_RE: [RegExp, string][] = [
@@ -171,6 +198,174 @@ const EN_RE: [RegExp, string][] = [
   [/^速度 (.+)$/, 'pace $1'], [/^主體 (.+)$/, 'subject $1'], [/^進：(.+)$/, 'in: $1'], [/^出：(.+)$/, 'out: $1'], [/^評審：(.+)$/, 'Critic: $1'],
 ];
 
+// ---------- Spanish ----------
+const ES: Record<string, string> = {
+  '已連線的 AI 導演': 'Directores de IA conectados', '切換外觀': 'Cambiar apariencia', '介面語言': 'Idioma',
+  '丟一支喜歡的影片，': 'Sube un video que te guste,', '做出同樣風格的新作品。': 'y crea uno nuevo con el mismo estilo.',
+  'AI 導演拆解它的剪法與畫面語言，和你一起把腳本、運鏡、素材想清楚，核准後才開始生成，每一段都檢查過才交件。':
+    'Un director de IA descompone su edición y lenguaje visual, define contigo el guion, la cámara y los recursos, empieza a renderizar solo tras tu aprobación y revisa cada segmento antes de entregar.',
+  '拖入參考影片，或點擊選擇': 'Arrastra un video de referencia aquí o haz clic para elegir',
+  'mp4 / mov / webm，手機螢幕錄影也可以（會自動裁掉介面）': 'mp4 / mov / webm — también sirven grabaciones de pantalla (la interfaz se recorta automáticamente)',
+  '貼連結': 'Pegar enlace', '貼上 YouTube 或影片連結': 'Pega un enlace de YouTube, TikTok, Instagram o video', '取消': 'Cancelar',
+  '參考影片': 'Video de referencia', '參考影片連結': 'Enlace de referencia', '建立專案時自動下載': 'Se descarga al crear el proyecto',
+  '你想做什麼樣的影片？主題、長度、角色、想保留參考片的哪些地方…': '¿Qué video quieres crear? Tema, duración, personajes, qué conservar de la referencia…',
+  '換影片': 'Cambiar video', '移除': 'Quitar', '素材': 'Recursos', '配樂、歌詞、圖片、Logo、自家角色設計圖': 'Música, letras, imágenes, logos o diseños propios de personajes',
+  '開始': 'Iniciar', '未偵測到': 'No detectado', '請選擇影片檔（mp4 / mov / webm）': 'Elige un archivo de video (mp4 / mov / webm)',
+  '先拆解與企劃，你核准前不會開始生成 · Ctrl+Enter 送出': 'Primero se analiza y planifica — nada se renderiza hasta tu aprobación · Ctrl+Enter para enviar',
+  '先拆解與企劃，你核准前不會開始生成': 'Primero se analiza y planifica — nada se renderiza hasta tu aprobación', 'Ctrl+Enter 送出': 'Ctrl+Enter para enviar',
+  '到上限，先繼續': 'En el límite, continuando', '（預估）': ' (estimado)', '快速': 'Rápido', '標準': 'Estándar', '精緻': 'Fino', '品質': 'Calidad', '目前': 'actual', '品質越高，檢查越細、時間越長': 'Mayor calidad: revisión más estricta, más tiempo',
+  '先看方向：只修一眼看得出的硬傷，到上限就先交件': 'Ver la dirección primero: corrige solo fallos evidentes y entrega al llegar al límite',
+  '大部分情況：高潮逐格檢查，其他鏡頭看連續影格': 'Mayoría de proyectos: clímax cuadro por cuadro, resto en tiras de movimiento',
+  '要交出去的成品：每個姿勢變化逐格檢查，高潮要贏參考片': 'Acabado final: cada cambio de pose cuadro por cuadro, el clímax debe superar la referencia',
+  '時間以 30 秒的片、核准企劃後計算；做到一半或做完都可以再換（做完升級會從這支片接著修）。': 'Tiempos estimados para 30 s tras aprobar el plan. Puedes cambiarlo a mitad o al final (subir calidad continúa desde este video).',
+  '片已經做好：選更高的品質，會用新的標準重新評審，從這支片接著修。': 'El video está listo: elige mayor calidad para reevaluarlo bajo un estándar más estricto desde aquí.',
+  '核准企劃後開始計時；時間依片長估計。': 'Medido desde la aprobación; estimado según la duración.',
+  '快速模式到了上限會先交件，把剩下的問題列出來；之後可以升級品質接著修。': 'En modo Rápido entrega al límite y lista lo pendiente; sube la calidad luego para pulirlo.',
+  '做一支類似風格的 30 秒影片，主軸是愛情，要有好笑的反轉': 'Un video de 30 s con este estilo sobre amor, con un giro gracioso',
+  '同樣的剪法，改成介紹我們的新 App': 'La misma edición, pero presentando nuestra nueva app',
+  '保留節奏和轉場，主題換成親情，直式 9:16': 'Conserva el ritmo y transiciones, tema familiar, vertical 9:16',
+  '把我的小故事畫成 Q 版漫畫，第一人稱旁白': 'Dibuja mi historia como cómic chibi con narración en primera persona',
+  '拆解風格': 'Descomponer estilo', '剪法、節奏、轉場、畫面語言逐鏡量測': 'Cortes, ritmo, transiciones y lenguaje visual medidos plano a plano',
+  '選製作技能': 'Elegir motor', '判斷畫風，交給對應的製作 skill': 'Identifica el estilo visual y elige el motor adecuado',
+  '前製企劃': 'Preproducción', '分鏡、運鏡、素材、定調畫面，和你來回對焦': 'Storyboard, cámara, recursos y estilo definidos contigo',
+  '關卡審查': 'Revisión por etapas', '角色、每一段都即時檢查，過關才往下做': 'Personajes y cada segmento se revisan antes de continuar',
+  '專案': 'Proyectos', '剛剛': 'ahora mismo',
+  '和參考片的相似度': 'Similitud con la referencia', '整體色調': 'Paleta', '節奏密度': 'Ritmo', '逐鏡色彩': 'Color por plano',
+  '剪接對拍': 'Cortes al pulso', '畫面構成': 'Composición', '張力起伏': 'Arco de tensión', '高潮形狀': 'Forma del clímax',
+  '逐格量測和參考片有多像（0–100，越高越像）：風格＝看起來、動起來像不像；結構＝有沒有照參考段落的起伏走。這不是品質分數——換媒材、換色調這類刻意的不同也會讓它變低；品質看上面的獨立評審。':
+    'Qué tan parecido se mide el video a la referencia cuadro por cuadro (0–100): estilo = apariencia y movimiento; estructura = arco narrativo. No es puntuación de calidad; cambios deliberados también lo reducen.',
+  '排隊中': 'En cola', '拆解中': 'Analizando', '判斷風格': 'Estilizando', '風格完成': 'Estilo listo', '企劃中': 'Planificando', '等你確認企劃': 'Esperando tu aprobación',
+  '修改企劃': 'Revisando plan', '生產中': 'Produciendo', '等你提供': 'Requiere tu aporte', '評審中': 'Evaluando', '修改中': 'Corrigiendo', '完成': 'Completado', '需要處理': 'Requiere atención',
+  '參考片': 'Referencia', '風格拆解': 'Estilo', '生產': 'Producción', '成品': 'Final', '生產線': 'Línea de producción', '企劃': 'Plan', '參考片拆解': 'Análisis de referencia',
+  '待確認': 'Por aprobar', '停止': 'Detener', '過程即時顯示在右側對話': 'El progreso en vivo se muestra en el chat a la derecha',
+  '拆解參考片': 'Analizando la referencia', '判斷風格與製作技能': 'Eligiendo estilo y motor de producción', '寫前製企劃': 'Redactando el plan', '寫企劃': 'Redactando el plan',
+  '修改成片': 'Corrigiendo el video', '審片': 'Evaluando el video',
+  '導演建置角色與共用素材': 'Director creando personajes y recursos compartidos', '角色關：審查角色設定圖': 'Control de elenco: revisando hojas de personaje',
+  '分段製作，每段做完立刻審查': 'Construyendo segmentos con revisión inmediata', '組裝成片': 'Ensamblando el video', '最後評審：接縫、連戲、節奏': 'Revisión final: uniones, continuidad y ritmo',
+  '還沒有內容': 'Sin contenido aún', '拆解開始後，結果會出現在這裡。': 'Los resultados aparecerán aquí al iniciar el análisis.',
+  'Step 1': 'Paso 1', '展開': 'Expandir', '收起': 'Contraer', '判定風格': 'Estilo detectado', '製作技能': 'Motor de producción', '鏡頭數': 'Planos',
+  '平均鏡頭長度': 'Duración media', '已自動裁出畫面': 'Encuadre recortado automáticamente', '無聲': 'Sin audio', '靜音': 'Silencio', '每秒一格': 'Un cuadro por segundo', '每個鏡頭': 'Un cuadro por plano',
+  '完整風格拆解 STYLE.md': 'Desglose completo de estilo (STYLE.md)',
+  '畫面': 'Apariencia', '色彩弧線：': 'Arco de color: ', '從參考片學到的手法': 'Técnicas tomadas de la referencia', '定調畫面': 'Cuadros de estilo', '角色': 'Personajes',
+  '分鏡與運鏡': 'Storyboard y cámara', '顯示全部': 'Mostrar todo', '動作': 'Acción', '運鏡': 'Cámara', '對照參考': 'Plano ref.', '轉場': 'Transición',
+  '觀眾讀到': 'Lectura', '字幕／字卡': 'Subtítulos / tarjetas', '授權紀錄': 'Registro de licencias', '需要你決定': 'Tu decisión', '回答': 'Responder', '修改紀錄：': 'Historial: ',
+  '你提供的': 'Provisto por ti', '待抓取': 'Por buscar', '網路取得': 'De internet', '程式繪製': 'Dibujado en código', '待生成': 'Por generar', '原創': 'Original', '授權未填': 'Sin info de licencia',
+  '需要你提供的素材': 'Recursos que solo tú puedes aportar', '全部提供或略過之後才能核准，生產中不會再卡在這裡。': 'Aporta u omite cada uno antes de aprobar; la producción no se detendrá luego.',
+  '已提供': 'Provisto', '已略過': 'Omitido', '上傳': 'Subir', '略過': 'Omitir', '上傳檔案': 'Subir archivos', '上傳中': 'Subiendo',
+  '歌詞': 'Letra', '音檔': 'Audio', '圖片': 'Imagen', '文字': 'Texto', '檔案': 'Archivo', '歌詞字幕': 'Subtítulos de letra',
+  '對時完成': 'Sincronización lista', '歌詞已存，配樂確定後會自動對時': 'Letra guardada; se sincronizará al definir la música', '對時失敗，請看右側紀錄': 'Falló la sincronización; revisa el registro a la derecha',
+  '重新對時': 'Resincronizar', '自動對時': 'Sincronizar', '對時中，約 1 分鐘': 'Sincronizando… ~1 min', '用前後插值': 'interpolado',
+  '企劃看起來 OK 嗎？': '¿Se ve bien el plan?', '核准並開始生成': 'Aprobar y comenzar',
+  '有意見就在右邊說，AI 改完再給你看；核准後才開始生成。': 'Comenta a la derecha y la IA lo ajustará; el render empieza solo tras aprobar.',
+  '對 ': 'Comentar sobre ',
+  '建置': 'Configuración', '角色關': 'Elenco', '分段製作': 'Segmentos', '組裝': 'Ensamblaje', '最後評審': 'Revisión final', '角色設定圖': 'Hojas de personaje',
+  '已通過': 'Aprobado', '審查中': 'Revisando', '導演修正中': 'Director corrigiendo', '未通過': 'No aprobado', '分段': 'Segmentos',
+  '製作中': 'Construyendo', '修正中': 'Corrigiendo', '通過': 'Aprobado', '錯誤': 'Error', '導演改共用檔': 'Director editando archivos compartidos', '做好了，等角色關': 'Listo — esperando elenco', '等導演改骨架': 'Esperando ajuste de rig',
+  '暫停中：需要你決定': 'Pausado: tu decisión requerida', '照審查全部修': 'Corregir todo lo marcado', '角色可以了，開始做鏡頭': 'Personajes listos — empezar planos',
+  '可以了，直接組裝': 'Suficiente — ensamblar', '或在右邊直接跟導演說': 'o indícaselo al director a la derecha', '在右邊告訴導演要怎麼處理，或直接繼續。': 'Indica al director qué hacer a la derecha, o continúa.',
+  '已處理，繼續生產': 'Listo — continuar producción', '繼續生產': 'Continuar producción',
+  '審查員還看到下面這些問題。你可以讓導演照著全部修，或覺得已經夠好就直接開始做鏡頭。': 'Los revisores detectaron estos problemas. Pide al director corregirlos o continúa si es suficiente.',
+  '從這裡繼續': 'Continuar desde aquí', '再試一次': 'Reintentar', '技術細節': 'Detalles técnicos',
+  '檔案保留在停下來的地方，可以從這裡繼續。': 'Los archivos se conservan; puedes continuar desde aquí.',
+  '做到一半的檔案都還在，繼續會從目前的檔案接著做。': 'El progreso se conserva; al continuar se retoma desde los archivos actuales.',
+  'AI 這一輪出錯了。可以再跑一次，或在右邊說明要怎麼處理。': 'Este turno de IA falló. Reintenta o explica a la derecha cómo proceder.',
+  '影片': 'Video', '下載 MP4': 'Descargar MP4', '看到哪裡想改，直接在這裡打（影片會自動停在這一格）': 'Escribe un cambio aquí — el video se pausa en este cuadro',
+  '記下': 'Anotar', '回到這個時間點': 'Volver a este momento', '目前時間': 'Tiempo actual', '全部清除': 'Borrar todo', '跳到這裡': 'Ir aquí', '刪除': 'Eliminar',
+  '導演會一次改完這些地方，改完再由獨立評審檢查一輪。': 'El director aplicará todos estos cambios juntos y un revisor independiente verificará.',
+  'AI 還在工作，記下的修改會保留，這一輪完成後再送出。': 'La IA sigue trabajando — tus notas se guardan para enviarlas al terminar el turno.',
+  '獨立評審': 'Crítico independiente', '或在上方影片時間軸自己標要改的地方': 'o marca puntos en la línea de tiempo arriba', '全片': 'Toda la película',
+  '開場': 'Inicio', '畫面質感': 'Textura y look', '構圖': 'Composición', '瑕疵': 'Defectos', '字幕標題': 'Subtítulos y títulos', '節奏連戲': 'Ritmo y continuidad', '光線材質': 'Luz y material', '標題': 'Títulos', '節奏': 'Ritmo',
+  'AI 導演': 'Director IA', '對話': 'Chat', '紀錄': 'Registro', '你的需求': 'Tu solicitud', '工作中': 'Trabajando', '獨立審查': 'Revisión independiente', '系統': 'Sistema', '審查員': 'Revisor',
+  '角色審查': 'Revisión de elenco', '思考了': 'Pensó durante', '個步驟': 'pasos', '顯示前面': 'Mostrar anteriores', '（見附件）': '(ver adjuntos)',
+  '對企劃提意見，例如：S3 的轉場想更誇張…': 'Comenta sobre el plan, ej.: haz más intensa la transición en S3…',
+  '對成片提意見，例如：12 秒那裡太快看不懂…': 'Comenta sobre el video, ej.: en el segundo 12 va muy rápido…',
+  '告訴導演怎麼處理，或補充說明…': 'Indica al director qué hacer o añade detalles…', '說明要怎麼處理這個問題…': 'Explica cómo resolver esto…',
+  '企劃還在寫，可以先補充想法，導演會一併放進企劃…': 'El plan sigue redactándose — añade ideas ahora y el director las incluirá…',
+  '網站已更新，點這裡重新整理': 'ReelMimic se actualizó — haz clic para recargar',
+  '請上傳參考影片或貼上影片連結': 'Sube un video de referencia, pega un enlace o elige un estilo guardado',
+  'agent 正在工作中，請等這一輪完成': 'El agente está trabajando — espera a que termine este turno',
+  '請貼上歌詞文字': 'Pega el texto de la letra', '需求文字編碼錯誤（請用 UTF-8 送出）': 'Error de codificación del texto (envía en UTF-8)',
+  'AI 帳號的用量到上限了': 'Tu cuenta de IA alcanzó su límite de uso',
+  '等額度恢復，或換另一個 AI 導演，再從這裡繼續；做到一半的檔案都還在。': 'Espera a que se restablezca o cambia de director de IA para continuar.',
+  '審查輪數': 'Rondas de revisión', '每一關最多審查、修改幾輪': 'Máximo de rondas de revisión/corrección por etapa', '每段鏡頭': 'Cada segmento',
+  '每個角色最多審幾輪': 'Máx. rondas por personaje', '每段最多審幾輪': 'Máx. rondas por segmento', '自動修改最多幾輪': 'Máx. rondas de revisión automática',
+  '· 預設': '· por defecto', '已自動儲存': 'Guardado', '做到一半也可以改，從下一次檢查開始生效。': 'Puedes cambiarlo en producción; aplica desde la siguiente revisión.',
+  '到了上限還沒通過，會暫停請你決定，不會一直來回修改。輪數多，品質有機會更好，但時間和 AI 用量也會增加。': 'Al llegar al límite se pausa para preguntarte en vez de hacer un bucle infinito.',
+  '減少': 'Disminuir', '增加': 'Aumentar', '這些只有你能給。提供或略過之後才能核准企劃，生產中不會再卡在這裡。': 'Solo tú puedes aportar esto. Agrégalo u omítelo para aprobar el plan.',
+  '都處理好了。': 'Todo listo.', '復原': 'Deshacer', '更換': 'Reemplazar', '上傳音檔': 'Subir audio', '上傳圖片': 'Subir imagen', '上傳文字': 'Subir texto',
+  '上傳 .txt / .lrc': 'Subir .txt / .lrc', '已上傳': 'Subido', '去提供': 'Aportar', '歌詞已存，收到配樂後會自動對時': 'Letra guardada; se sincronizará al subir la música',
+  '恢復預設': 'Restablecer', '貼上歌詞': 'Pegar letra', 'AI 工作中，這一輪完成後就可以說話': 'La IA está trabajando — podrás escribir cuando termine este turno',
+  'Enter 送出 · Shift+Enter 換行 · 圖片可以直接貼上或拖進來': 'Enter para enviar · Shift+Enter nueva línea · pega o suelta imágenes',
+  '附加檔案': 'Adjuntar archivos', '附加圖片或檔案（也可以直接貼上或拖進來）': 'Adjuntar imágenes o archivos', '送出': 'Enviar',
+  '全部 agent': 'Todos los agentes', '搜尋紀錄': 'Buscar en registro', '下載紀錄': 'Descargar registro', '沒有紀錄': 'Sin entradas', '完整紀錄在': 'registro completo en',
+  '查看影格': 'Viendo cuadros', '閱讀': 'Leyendo', '寫入': 'Escribiendo', '修改': 'Editando', '尋找檔案': 'Buscando archivos', '搜尋': 'Buscando',
+  '載入技能': 'Cargando skill', '讀取網頁': 'Leyendo página web', '搜尋網路': 'Búsqueda web', '整理待辦': 'Actualizando tareas', '派出子任務': 'Iniciando subtarea',
+  '執行指令': 'Ejecutando comando', '執行': 'Ejecutando', '渲染全部影格': 'Renderizando cuadros', '輸出審查影格': 'Generando cuadros de revisión', '編碼成影片': 'Codificando video',
+  '渲染影片': 'Renderizando video', '檢查動畫檔': 'Verificando composición', '和參考片並排比較': 'Comparando con referencia', '分析影片': 'Analizando video',
+  '歌詞對時': 'Sincronizando letra', '搜尋授權素材': 'Buscando recursos con licencia', '讀取影片資訊': 'Leyendo info del video', 'FFmpeg 處理影音': 'Procesando con FFmpeg',
+  '截圖檢查': 'Capturando pantalla', '安裝套件': 'Instalando paquetes', '下載影片': 'Descargando video', '查看檔案': 'Listando archivos', '執行 Python': 'Ejecutando Python', '執行 Node': 'Ejecutando Node',
+  '設計角色': 'Diseñando personaje', '抓素材': 'Buscando recursos', '整合素材、畫定調畫面': 'Integrando recursos y cuadros de estilo', '寫企劃核心（分鏡、旁白、素材清單）': 'Redactando núcleo del plan',
+  '建置角色與共用素材': 'Configurando personajes y recursos', '檢查角色設定圖': 'Revisando hojas de personaje', '修正角色': 'Corrigiendo personaje', '製作鏡頭': 'Construyendo planos',
+  '逐格檢查鏡頭': 'Revisando planos cuadro por cuadro', '修正鏡頭': 'Corrigiendo planos',
+  '這一輪因為伺服器重新啟動而中斷。': 'Este turno se interrumpió por un reinicio del servidor.',
+  '▶ 開始': '▶ inicio', '■ 完成': '■ listo', '■ 失敗': '■ falló',
+  ' · 預設': ' · por defecto', 'Language / 介面語言': 'Idioma / Language',
+  '升鏡': 'Picado arriba', '和參考片同級': 'A la par de la referencia', '固定': 'Fijo', '微距平移': 'Paneo macro', '拉遠': 'Alejar', '推近': 'Acercar',
+  '推進揭露': 'Empuje revelador', '晃動': 'Sacudida', '橫搖': 'Paneo', '照審查意見全部修，修完重新過角色關': 'Corregir todo y revalidar elenco',
+  '照審查意見把沒通過的鏡頭全部修好': 'Corregir los planos rechazados', '環繞': 'Órbita', '直搖': 'Inclinación', '移焦': 'Cambio de foco',
+  '製作': 'Producción', '評審': 'Revisión', '變焦拉遠': 'Zoom out', '變焦推近': 'Zoom in', '贏過參考片': 'Supera la referencia', '輸給參考片': 'Inferior a la referencia', '降鏡': 'Picado abajo',
+  // saved styles & variations
+  '已儲存風格': 'Estilos guardados',
+  '不使用儲存風格': 'No usar estilo guardado',
+  '套用此風格後可直接略過參考影片分析': 'Al usar un estilo guardado se omite el análisis de referencia',
+  '風格變化（選填）': 'Variación de estilo (opcional)',
+  '描述你想如何調整這個風格，例如：改成霓虹賽博龐克配色、粗體手寫字幕…': 'Describe cómo quieres cambiar el estilo (ej. paleta neón cyberpunk, tipografía manuscrita…)',
+  '儲存為修改風格': 'Guardar como estilo modificado',
+  '已儲存修改風格': 'Estilo modificado guardado',
+  '自主變化（色彩、字體、動作與畫風）': 'Variación autónoma (color, tipografía, movimientos y dibujo)',
+  '勾選後會保留節奏結構，並自動微調配色、字體、運鏡動作與繪畫風格': 'Mantiene la estructura y ritmo, pero varía de forma autónoma color, tipografía, movimientos y dibujo',
+  '儲存風格': 'Guardar estilo',
+  '風格名稱': 'Nombre del estilo',
+  '風格已儲存，之後可直接套用': 'Estilo guardado para futuros videos',
+  '修改風格名稱（可留空）': 'Nombre del estilo modificado (opcional)',
+  '輸入要修改的方式': 'Indica cómo quieres modificar el estilo',
+  '刪除風格': 'Eliminar estilo',
+  // Qwen3-TTS voice cloning
+  '本地語音複製（Qwen3-TTS 1.7B）': 'Clonación de voz local (Qwen3-TTS 1.7B)',
+  '上傳參考音檔（3–30 秒清晰人聲）': 'Subir muestra de voz (3–30 s de voz clara)',
+  '參考音檔逐字稿（選填，可提升複製準確度）': 'Transcripción de la muestra (opcional, mejora precisión)',
+  '尚未下載 Qwen3-TTS-12Hz-1.7B-Base 模型：開始流程前將自動下載並通知你': 'El modelo Qwen3-TTS-12Hz-1.7B-Base no está descargado: se descargará automáticamente antes de iniciar el flujo',
+  'Qwen3-TTS-12Hz-1.7B-Base 模型已就緒': 'Modelo Qwen3-TTS-12Hz-1.7B-Base listo',
+  '正在下載 Qwen3-TTS-12Hz-1.7B-Base 模型…': 'Descargando modelo Qwen3-TTS-12Hz-1.7B-Base…',
+  '立即下載模型': 'Descargar modelo ahora',
+  '請上傳語音複製用的參考音檔': 'Sube un audio de muestra para clonar la voz',
+  '已連結製作技能': 'Skill de producción vinculado',
+};
+const ES_RE: [RegExp, string][] = [
+  [/^約 (\d+)–(\d+) 分鐘$/, 'unos $1–$2 min'], [/^約 ([\d.]+)–([\d.]+) 小時$/, 'unas $1–$2 h'],
+  [/^(\d+) 秒$/, '$1 s'], [/^(\d+) 分 (\d+) 秒$/, '$1 min $2 s'], [/^(\d+) 小時 (\d+) 分$/, '$1 h $2 min'],
+  [/^(\d+) 分鐘前$/, 'hace $1 min'], [/^(\d+) 小時前$/, 'hace $1 h'], [/^(\d+) 天前$/, 'hace $1 d'],
+  [/^(\d+) 項必修$/, '$1 obligatorios'], [/^風格 (\d+)$/, 'Estilo $1'], [/^結構 (\d+)$/, 'Estructura $1'], [/^整體 (\d+)$/, 'General $1'],
+  [/^· (\d+) 項待你提供$/, '· $1 por aportar'], [/^(\d+) 張$/, '$1 cuadros'], [/^張$/, 'cuadros'],
+  [/^(\d+) 個 agent 同時工作中$/, '$1 agentes trabajando'], [/^· (\d+) 個 agent 同時工作$/, '· $1 agentes trabajando'],
+  [/^· 第 (\d+) 輪$/, '· ronda $1'], [/^第 (\d+) 輪$/, 'ronda $1'], [/^第$/, 'ronda'], [/^輪審查$/, 'revisión'], [/^輪$/, ''],
+  [/^平均鏡頭 · ([\d.]+) 拍$/, 'plano medio · $1 pulsos'], [/^鏡$/, 'planos'], [/^項$/, 'elementos'], [/^筆 · 完整紀錄在$/, 'entradas · registro en'], [/^顯示最近$/, 'Mostrando últimas'],
+  [/^顯示全部 (\d+) 項$/, 'Mostrar todo ($1)'], [/^句 · 平均匹配$/, 'líneas · ajuste medio'], [/^段通過 · 每段做完立刻由獨立審查員檢查$/, 'segmentos aprobados · revisados al terminar'],
+  [/^每鏡審查影格 ·$/, 'Cuadros por plano ·'], [/^照評審的$/, 'Corregir los'], [/^項全部修$/, 'puntos'], [/^還有 (\d+) 項，在「生產線」分頁$/, '$1 más en Línea de producción'],
+  [/^製作 (.+)$/, 'Constructor $1'], [/^鏡頭審查 (.+)$/, 'Revisión plano $1'], [/^角色審查 (.+)$/, 'Revisión elenco $1'], [/^角色修正 (.+)$/, 'Ajuste elenco $1'],
+  [/^針對 (\S+) 秒$/, 'En $1 s'], [/^針對 (.+)$/, 'Sobre $1'], [/^回答：(.+)$/, 'Responder: $1'], [/^對 (\S+) 提意見$/, 'Comentar sobre $1'],
+  [/^送出 (\d+) 則修改$/, 'Enviar $1 notas'], [/^要修改的地方 · (\d+)$/, 'Cambios · $1'], [/^還差 (\d+) 項素材$/, 'Faltan $1 recursos'],
+  [/^請先提供或略過：(.+)$/, 'Aporta u omite primero: $1'], [/^你停止了「(.+)」$/, 'Detuviste “$1”'], [/^「(.+)」被伺服器重啟打斷$/, '“$1” se interrumpió por reinicio'],
+  [/^「(.+)」沒有完成$/, '“$1” no terminó'], [/^角色關審了 (\d+) 輪還沒通過$/, 'Control de elenco falló tras $1 rondas'], [/^(\d+) 段鏡頭審了幾輪還沒通過$/, '$1 segmentos siguen fallando'],
+  [/^沒過的段落：(.+)。詳細審查意見在「生產線」分頁。$/, 'Segmentos pendientes: $1. Detalles en Línea de producción.'],
+  [/^AI 這一輪結束了，但沒有產出應有的檔案（(.+)）。通常再跑一次就會好；也可以在右邊說明要怎麼處理。$/, 'La IA terminó pero no generó $1. Reintenta o explica a la derecha.'],
+  [/^前製企劃 · v$/, 'Preproducción · v'], [/^(\d+) 句 · 平均匹配 (\d+)%$/, '$1 líneas · ajuste $2%'],
+  [/^還有需要你提供或略過的素材：(.+)$/, 'Faltan recursos por aportar u omitir: $1'],
+  [/^· 預設 (\d+)$/, '· defecto $1'], [/^· 第 (\d+) \/ (\d+) 輪$/, '· ronda $1 / $2'],
+  [/^需要你提供 (\d+) 項素材$/, 'Requiere $1 recurso(s) tuyo(s)'],
+  [/^速度 (.+)$/, 'ritmo $1'], [/^主體 (.+)$/, 'sujeto $1'], [/^進：(.+)$/, 'entrada: $1'], [/^出：(.+)$/, 'salida: $1'], [/^評審：(.+)$/, 'Crítico: $1'],
+];
+
 // ---------- Simplified Chinese ----------
 // the Traditional→Simplified dictionary (~0.3 MB) is loaded only when someone picks 简体中文
 let toCN: ConverterFunction | null = null, loadingCN: Promise<void> | null = null;
@@ -181,6 +376,10 @@ function translate(text: string) {
   if (lang === 'zh-TW' || !/[㐀-鿿]/.test(text)) return text;
   if (lang === 'zh-CN') return cn(text);
   const m = text.match(/^(\s*)([\s\S]*?)(\s*)$/)!, core = m[2];
+  if (lang === 'es') {
+    if (ES[core] != null) return m[1] + ES[core] + m[3];
+    for (const [re, rep] of ES_RE) if (re.test(core)) return m[1] + core.replace(re, rep) + m[3];
+  }
   if (EN[core] != null) return m[1] + EN[core] + m[3];
   for (const [re, rep] of EN_RE) if (re.test(core)) return m[1] + core.replace(re, rep) + m[3];
   return text;   // AI-written content and anything unlisted stays as written
@@ -231,8 +430,59 @@ export async function startI18n() {
   });
   obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 }
-const listeners = new Set<(id: Lang) => void>();
+export const listeners = new Set<(id: Lang) => void>();
 export const onLang = (fn: (id: Lang) => void) => { listeners.add(fn); return () => listeners.delete(fn); };
+
+const ES_STYLE_NAMES: Record<string, string> = {
+  'motion-graphics': 'Gráficos en movimiento (2D)',
+  'painted-story-mv': 'Video musical pintado a mano',
+  'three-2d-motion': 'Animación 2D con Three.js',
+  'narrated-comic-vlog': 'Cómic narrado / vlog',
+  'crayon-storybook': 'Libro ilustrado en crayón',
+  'pixel-story': 'Historia en pixel art',
+  'paper-cutout': 'Recortes de papel stop-motion',
+  'whiteboard-explainer': 'Explicador en pizarra',
+  'anime-cel': 'Animación estilo anime cel',
+  'faceless-explainer': 'Explicador sin rostro',
+  'music-kinetic': 'Tipografía cinética musical',
+  'product-promo': 'Promoción de producto',
+  'remotion-react': 'Motion graphics React',
+  '2d-vector': 'Vector 2D',
+  '2d-painted': 'Pintado 2D',
+  '3d-stylized': '3D estilizado',
+};
+
+const ES_WHY_TERMS: [RegExp, string][] = [
+  [/\bpush[ _-]in\b/gi, 'acercamiento (push-in)'],
+  [/\bpull[ _-]out\b/gi, 'alejamiento (pull-out)'],
+  [/\bzoom[ _-]in\b/gi, 'zoom de acercamiento'],
+  [/\bzoom[ _-]out\b/gi, 'zoom de alejamiento'],
+  [/\bstatic\b/gi, 'cámara fija'],
+  [/\bpacing\b/gi, 'ritmo'],
+  [/\bshot(s)?\b/gi, 'plano$1'],
+  [/\bbeat(s)?\b/gi, 'pulso$1'],
+  [/\btransition(s)?\b/gi, 'transición$1'],
+  [/\bcolor palette\b/gi, 'paleta de color'],
+  [/\btypography\b/gi, 'tipografía'],
+  [/\bkinetic\b/gi, 'cinético'],
+  [/\bhand-painted\b/gi, 'pintado a mano'],
+  [/\bwatercolor\b/gi, 'acuarela'],
+  [/\bvector\b/gi, 'vectorial'],
+  [/\bmotion graphics\b/gi, 'gráficos en movimiento'],
+  [/\b2D\b/g, '2D'],
+  [/\b3D\b/g, '3D'],
+];
+
+/** Translate style/medium labels and detected style descriptions when Spanish UI is active. */
+export function translateStyleText(text: string): string {
+  if (!text || lang !== 'es') return text;
+  const trimmed = text.trim();
+  if (ES_STYLE_NAMES[trimmed]) return ES_STYLE_NAMES[trimmed];
+  if (/[㐀-鿿]/.test(trimmed)) return translate(trimmed);
+  let out = trimmed;
+  for (const [re, rep] of ES_WHY_TERMS) out = out.replace(re, rep);
+  return out;
+}
 export async function setLang(id: Lang) {
   if (id === 'zh-CN') await loadCN();
   lang = id; store.set('lang', id); document.documentElement.lang = id;

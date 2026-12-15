@@ -5,10 +5,11 @@
 import { existsSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { castGate } from './cast.ts';
+import { runLocalAssemble, runLocalLook, runLocalMotionScore } from './local-ops.ts';
 import { prerender, resetPrerenders, waitPrerenders } from './prerender.ts';
 import { blockerFree, reviewFix, sharedItems } from './review.ts';
 import { aborted } from './runner.ts';
-import { CONFIG, L, chat, collectNeeds, dirOf, load, log, pause, pipe, preset, readJSON, rounds, setStage } from './store.ts';
+import { CONFIG, L, chat, collectNeeds, dirOf, load, log, pause, pipe, preset, qualityOf, readJSON, rounds, setStage } from './store.ts';
 import { fail, step, turn, type TurnResult } from './turn.ts';
 import type { ChunkProgress, NeedRequest, Pipeline, Plan } from '../shared/types.ts';
 import type { Chunk, ChunkReview, Production, ShotEntry } from './types.ts';
@@ -34,6 +35,7 @@ export async function production(id: string, { fresh = false } = {}): Promise<bo
   const hasSetup = !fresh && [join('build', 'production.json'), ...sheet].every((f) => existsSync(join(d, f)));
   // 1) director: scaffold, shared assets, cast sheets, chunk plan (skipped when resuming)
   if (!hasSetup) {
+    await runLocalMotionScore(id);
     pipe(id, (p) => { p.phase = 'setup'; });
     if (!(await step(id, 'producing', 'setup', {}, ['build/production.json', ...sheet]))) return false;
   } else setStage(id, 'producing', { error: null, failed: null });
@@ -63,6 +65,17 @@ export async function production(id: string, { fresh = false } = {}): Promise<bo
       results[sid] = { entry: (rv.shots || []).find((x) => x.id === sid) || { id: sid, pass: !!rv.pass, issues: rv.issues || [] }, needs: rv.needs_user || [], verified: rv.verified_fixes || [] };
       return true;
     })());
+    // Fast mode (local-first): one reviewer for all the shots of a segment instead of one per shot
+    const batch = CONFIG.localFirst && qualityOf(load(id)) === 'fast' && c.shots.length > 1;
+    const reviewBatch = (sids: string[], round: number) => (async () => {
+      if (!(await castP)) return false;
+      const out = `out/check/shots/${c.id}.review.json`;
+      const r = await reviewSlot(id, () => turn(id, 'shot_qa', { chunk: c, shots: sids, round, out }, [out], { session: 'fresh', who: `shot-qa-${c.id}` }));
+      if (!r.ok) { broken ??= r; return false; }
+      const rv = readJSON<ChunkReview>(shotFile(c.id, 'review')) || {};
+      sids.forEach((sid, i) => { results[sid] = { entry: (rv.shots || []).find((x) => x.id === sid) || { id: sid, pass: !!rv.pass, issues: rv.issues || [] }, needs: i ? [] : rv.needs_user || [], verified: i ? [] : rv.verified_fixes || [] }; });
+      return true;
+    })();
     const mergeReview = () => {   // the segment-level file the UI, fixes and resumes read
       const all = c.shots.filter((x) => results[x]);
       writeFileSync(join(SH, `${c.id}.review.json`), JSON.stringify({ shots: all.map((x) => results[x].entry), verified_fixes: all.flatMap((x) => results[x].verified), needs_user: all.flatMap((x) => results[x].needs) }, null, 1));
@@ -72,11 +85,11 @@ export async function production(id: string, { fresh = false } = {}): Promise<bo
     if (fresh || !existsSync(join(SH, `${c.id}.done.json`))) {
       set({ state: 'building' });
       const t0 = Date.now(), seen = new Set();
-      const watch = setInterval(() => {
+      const watch = batch ? null : setInterval(() => {
         for (const sid of c.shots) if (!seen.has(sid) && existsSync(shotFile(sid, 'done')) && statSync(shotFile(sid, 'done')).mtimeMs > t0) { seen.add(sid); reviewShot(sid, 1); }
       }, 4000);
       const b = await turn(id, 'build_chunk', { chunk: c }, [`out/check/shots/${c.id}.done.json`], { session: key, who: key });
-      clearInterval(watch);
+      if (watch) clearInterval(watch);
       if (!b.ok) { broken ??= b; set({ state: 'error' }); return false; }
     }
     if (!load(id).pipeline.cast?.pass) set({ state: 'waiting_cast' });
@@ -90,7 +103,8 @@ export async function production(id: string, { fresh = false } = {}): Promise<bo
           for (const e of rv.shots || []) results[e.id] = { entry: e, needs: [], verified: [] };
           reuse = false; reused = true;
         } else {
-          for (const sid of todo) if (!reviews[sid] || round > 1) reviewShot(sid, round);   // round 1: shots the watcher missed
+          if (batch) { const p = reviewBatch(todo, round); for (const sid of todo) reviews[sid] = p; }
+          else for (const sid of todo) if (!reviews[sid] || round > 1) reviewShot(sid, round);   // round 1: shots the watcher missed
           const ok = await Promise.all(todo.map((sid) => reviews[sid]));
           if (ok.includes(false)) return null;
           mergeReview();
@@ -152,5 +166,13 @@ export async function production(id: string, { fresh = false } = {}): Promise<bo
   // 4) assemble (after the background renders of passed segments, so their frames are reused, not redrawn)
   pipe(id, (p) => { p.phase = 'assemble'; });
   await waitPrerenders(id);
-  return step(id, 'producing', 'assemble', {}, ['out/video.mp4'], 'done');
+  if (CONFIG.localFirst && (await runLocalAssemble(id))) {
+    setStage(id, 'done', { error: null, failed: null });
+    chat(id, 'system', L(id, '本地組裝完成（省下一次導演回合）', 'Assembled locally (one director turn saved)', 'Ensamblado local completado (se ahorra un turno del director)'));
+    await runLocalLook(id);
+    return true;
+  }
+  const assembled = await step(id, 'producing', 'assemble', {}, ['out/video.mp4'], 'done');
+  if (assembled) await runLocalLook(id);
+  return assembled;
 }

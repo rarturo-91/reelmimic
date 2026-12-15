@@ -1,5 +1,5 @@
 // Thin client for the ReelMimic server.
-import type { AgentStatus, Config, ProjectSummary, Quality, RoundKey, ServerEvent, Snapshot } from '../../shared/types.ts';
+import type { AgentStatus, Config, ProjectSummary, QwenTtsStatus, Quality, RoundKey, SavedStyle, ServerEvent, Snapshot } from '../../shared/types.ts';
 import type { MessageMeta } from './types.ts';
 type Ok = { ok: true };
 const j = async <T>(r: Response): Promise<T> => { const d: unknown = await r.json().catch(() => ({})); if (!r.ok) throw new Error((d as { error?: string }).error || r.statusText); return d as T; };
@@ -21,6 +21,13 @@ export const api = {
   accept: (id: string) => fetch(`/api/projects/${id}/accept`, { method: 'POST' }).then(j<Ok>),
   resume: (id: string) => fetch(`/api/projects/${id}/resume`, { method: 'POST' }).then(j<Ok>),
   cancel: (id: string) => fetch(`/api/projects/${id}/cancel`, { method: 'POST' }).then(j<Ok>),
+  styles: () => fetch('/api/styles').then(j<SavedStyle[]>),
+  styleThumb: (id: string) => `/api/styles/${encodeURIComponent(id)}/thumb`,
+  saveStyle: (id: string, body: { name?: string; variation?: string }) => fetch(`/api/projects/${id}/save-style`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(j<SavedStyle>),
+  varyStyle: (id: string, body: { name?: string; variation: string }) => fetch(`/api/styles/${encodeURIComponent(id)}/variation`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(j<SavedStyle>),
+  deleteStyle: (id: string) => fetch(`/api/styles/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(j<Ok>),
+  qwenTtsStatus: () => fetch('/api/tts/qwen/status').then(j<QwenTtsStatus>),
+  downloadQwenTts: () => fetch('/api/tts/qwen/download', { method: 'POST' }).then(j<QwenTtsStatus>),
   // onOpen also runs when the browser reconnects on its own (server restart, laptop sleep): events from the gap are not resent
   events: (id: string, fn: (ev: ServerEvent) => void, onOpen?: () => void) => { const es = new EventSource(`/api/projects/${id}/events`); es.onmessage = (m: MessageEvent<string>) => fn(JSON.parse(m.data) as ServerEvent); if (onOpen) es.onopen = onOpen; return () => es.close(); },
   // encode each path segment ('#' would start the fragment, '%' makes a malformed URI); agents on Windows may write '\' as separator

@@ -5,6 +5,7 @@ import { api } from './api.ts';
 import { I, Orb, Md, Ring, AutoText, useNow, clock, fmt, RoundsEditor, QualityPicker, QUALITY_INFO } from './ui.tsx';
 import type { IconName, RoundValues } from './ui.tsx';
 import { Conversation, buildThread, STAGE_DO } from './Chat.tsx';
+import { onLang, translateStyleText } from './i18n.ts';
 import type { Critique as CritiqueData, MustFix, PlanAsset, Shot as ShotData, SnapshotView, StyleDistance, Tag } from './types.ts';
 
 export const STATUS: Record<Stage, [string, string]> = {
@@ -80,7 +81,7 @@ export function Project({ id }: { id: string }) {
             {cur === 'pipe' && <Pipeline s={s} file={file} onZoom={onZoom} />}
             {cur === 'pipe' && !job.pipeline?.phase && s.checks.length > 0 && <div className="card"><div className="card-h"><h2>審查影格</h2></div><div className="gallery">{s.checks.slice(0, 12).map((c) => <img key={c} className="shot-img" src={file(c)} onClick={() => onZoom(file(c))} />)}</div></div>}
             {cur === 'plan' && <Plan s={s} file={file} job={job} onTag={setTag} onZoom={onZoom} />}
-            {cur === 'ref' && <Analysis s={s} file={file} onZoom={onZoom} />}
+            {cur === 'ref' && <Analysis id={id} s={s} file={file} onZoom={onZoom} />}
             {!tabs.length && !working && <div className="card empty"><Orb size={44} idle /><div><b>還沒有內容</b><div className="small muted">拆解開始後，結果會出現在這裡。</div></div></div>}
           </div>
         </div>
@@ -108,16 +109,40 @@ function LiveBanner({ id, job }: { id: string; job: Job }) {
 }
 
 // ---------- analysis ----------
-function Analysis({ s, file, onZoom }: { s: SnapshotView; file: FileUrl; onZoom: Zoom }) {
+function Analysis({ id, s, file, onZoom }: { id: string; s: SnapshotView; file: FileUrl; onZoom: Zoom }) {
   const r = s.report!, a = r.audio || {}, p = r.pacing || {};
   const [open, setOpen] = useState(true);
+  const [, setLangTick] = useState(0);
+  useEffect(() => { const off = onLang(() => setLangTick((n) => n + 1)); return () => { off(); }; }, []);
+  const [saveOpen, setSaveOpen] = useState(false), [sName, setSName] = useState(''), [sVar, setSVar] = useState(''), [saving, setSaving] = useState(false), [savedAs, setSavedAs] = useState('');
+  const saveStyle = async () => {
+    if (saving) return; setSaving(true);
+    try { const st = await api.saveStyle(id, { name: sName.trim() || undefined, variation: sVar.trim() || undefined }); setSavedAs(st.name); setSaveOpen(false); }
+    catch {}
+    setSaving(false);
+  };
   return (
     <section className="card">
-      <div className="card-h"><div><div className="eyebrow">Step 1</div><h2>參考片拆解</h2></div><span className="sp" />{s.plan && <button className="btn sm plain" onClick={() => setOpen(!open)}>{open ? '收起' : '展開'}<I n="chev" className={`chev ${open ? 'open' : ''}`} /></button>}</div>
+      <div className="card-h">
+        <div><div className="eyebrow">Step 1</div><h2>參考片拆解</h2></div>
+        <span className="sp" />
+        {s.route && s.styleMd && <button className="btn sm" onClick={() => setSaveOpen(!saveOpen)}><I n="spark" />儲存風格</button>}
+        {s.plan && <button className="btn sm plain" onClick={() => setOpen(!open)}>{open ? '收起' : '展開'}<I n="chev" className={`chev ${open ? 'open' : ''}`} /></button>}
+      </div>
+      {saveOpen && (
+        <div className="style-vary fade-in" style={{ marginBottom: 12 }}>
+          <div className="style-vary-row">
+            <input placeholder="風格名稱" value={sName} onChange={(e) => setSName(e.target.value)} />
+            <input placeholder="風格變化（選填）" value={sVar} onChange={(e) => setSVar(e.target.value)} />
+            <button className="btn sm primary" disabled={saving} onClick={saveStyle}>{saving ? '…' : '儲存風格'}</button>
+          </div>
+        </div>
+      )}
+      {savedAs && <div className="small" style={{ color: 'var(--green)', marginBottom: 10 }}>風格已儲存，之後可直接套用：<b data-no-i18n>{savedAs}</b></div>}
       {s.route && <div className="route" style={{ marginTop: 0 }}>
         <Ring value={s.route.confidence || 0} />
-        <div className="grow"><div className="eyebrow">判定風格</div><div className="name">{s.route.style}</div><div className="small muted">製作技能 <b style={{ color: 'var(--accent-ink)' }}>{s.route.engine}</b>{s.route.medium && ` · ${s.route.medium}`}</div>
-          {open && <ul>{(s.route.why || []).map((w, i) => <li key={i}>{w}</li>)}</ul>}</div>
+        <div className="grow"><div className="eyebrow">判定風格</div><div className="name">{translateStyleText(s.route.style || '')}</div><div className="small muted">製作技能 <b style={{ color: 'var(--accent-ink)' }}>{s.route.engine}</b>{s.route.medium && ` · ${translateStyleText(s.route.medium)}`}{s.job.savedStyle && <> · <span className="cap ok" style={{ marginLeft: 4 }}>已連結製作技能</span></>}</div>
+          {open && <ul>{(s.route.why || []).map((w, i) => <li key={i}>{translateStyleText(w)}</li>)}</ul>}</div>
       </div>}
       {open && <>
         <div className="widgets" style={{ marginTop: 14 }}>

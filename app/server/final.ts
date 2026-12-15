@@ -3,8 +3,11 @@
 // revises, a few more while the list keeps shrinking (by quality mode); anything left after that is the user's call
 // (or, in fast mode, listed with the delivered film).
 import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { runLocalCompare, runLocalCriticPrep } from './local-ops.ts';
+import { localGate } from './local-qa.ts';
 import { reviewFix } from './review.ts';
-import { L, chat, collectNeeds, dirOf, load, now, pipe, preset, readJSON, rounds, setStage, update } from './store.ts';
+import { CONFIG, L, chat, collectNeeds, dirOf, load, now, pipe, preset, qualityOf, readJSON, rounds, setStage, update } from './store.ts';
 import { fail, step, turn } from './turn.ts';
 import type { Chunk, Critique, Production, ShotEntry } from './types.ts';
 
@@ -49,14 +52,39 @@ async function fixSegments(id: string, local: Map<Chunk, Item[]>, round: number)
   return results.map((x) => `out/check/shots/${x.c.id}.fixes.json`);
 }
 
+// every item the last revise listed has a before/after and none was given up on
+function fixesHold(d: string): boolean {
+  const fx = readJSON<{ status?: string }[]>(join(d, 'out', 'check', 'fixes.json'));
+  return Array.isArray(fx) && fx.length > 0 && fx.every((x) => x && x.status !== 'cannot');
+}
+
 export async function finalPanel(id: string) {
   const d = dirOf(id);
   let needs = 0, total = 0, prevMust = Infinity, converging = false;
   const { end, last } = await reviewFix<MustFix>({
     review: async (round) => {
       pipe(id, (p) => { p.phase = 'final'; p.final = { round }; });
-      if (!(await step(id, 'critiquing', 'critique', { round }, ['out/check/critique.json'], null, { session: 'fresh', who: 'critic' }))) return null;
-      const c = readJSON<Critique>(join(d, 'out', 'check', 'critique.json')) || {};
+      await runLocalCompare(id);
+      await runLocalCriticPrep(id);
+      const critFile = join(d, 'out', 'check', 'critique.json'), prevC = round > 1 ? readJSON<Critique>(critFile) : null;
+      const lg = CONFIG.localFirst ? await localGate(id) : null;
+      let c: Critique;
+      if (lg?.defects.length) {
+        // deterministic defects (black frames, a stopped render, a hard cut to black): no critic turn needed to find them
+        c = { must_fix: lg.defects, ...(prevC?.peaks ? { peaks: prevC.peaks } : {}) };
+        setStage(id, 'critiquing', { error: null, failed: null });
+        writeFileSync(critFile, JSON.stringify({ pass: false, source: 'local', ...c }, null, 1));
+        chat(id, 'system', L(id, `本地檢查已量到 ${lg.defects.length} 項硬傷，直接送去修改（省下一次評審）`, `Local check measured ${lg.defects.length} hard defect${lg.defects.length > 1 ? 's' : ''}: sent straight to the fix (one critic turn saved)`, `La revisión local midió ${lg.defects.length} defecto(s) evidente(s): pasan directo a corrección (se ahorra un turno del crítico)`));
+      } else if (CONFIG.localFirst && lg?.ran && prevC && qualityOf(load(id)) === 'fast' && !(prevC.peaks || []).some((x) => x?.verdict === 'ref_better') && fixesHold(d)) {
+        // fast mode, round 2+: every earlier fix has proof, the local measurements are clean and no climax lost: nothing left to judge
+        c = { must_fix: [], peaks: prevC.peaks, needs_user: [] };
+        setStage(id, 'critiquing', { error: null, failed: null });
+        writeFileSync(critFile, JSON.stringify({ pass: true, source: 'local', ...c }, null, 1));
+        chat(id, 'system', L(id, '快速模式：先前的修正都有證據、本地量測沒有新問題，不再重審（省下一次評審）', 'Fast mode: every earlier fix has proof and the local measurements are clean; no re-critique (one critic turn saved)', 'Modo rápido: todas las correcciones previas tienen evidencia y las mediciones locales están limpias; no se vuelve a criticar (se ahorra un turno)'));
+      } else {
+        if (!(await step(id, 'critiquing', 'critique', { round }, ['out/check/critique.json'], null, { session: 'fresh', who: 'critic' }))) return null;
+        c = readJSON<Critique>(critFile) || {};
+      }
       const must = (c.must_fix || []).filter(Boolean);
       // a climax that loses to the reference never passes, even if the critic forgot to list a fix for it
       for (const pk of (c.peaks || []).filter((x) => x?.verdict === 'ref_better'))

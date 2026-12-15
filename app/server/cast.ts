@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { blockerFree, reviewFix, sharedItems, type LoopEnd } from './review.ts';
-import { L, chat, collectNeeds, dirOf, pause, pipe, preset, readJSON, rounds, setStage } from './store.ts';
+import { L, chat, collectNeeds, dirOf, load, pause, pipe, preset, qualityOf, readJSON, rounds, setStage, CONFIG } from './store.ts';
 import { fail, turn, type TurnResult } from './turn.ts';
 import type { CastCharProgress, Pipeline, Review } from '../shared/types.ts';
 import type { CastMember, Production, SharedItem } from './types.ts';
@@ -76,6 +76,11 @@ export async function castGate(id: string, prev: Pipeline): Promise<boolean> {
     return pause(id);
   }
   // every character passed on its own → one line-up check across them, then the serial gate handles anything it finds
+  if (CONFIG.localFirst && qualityOf(load(id)) === 'fast') {   // fast mode: the line-up turn is the first thing to drop
+    pipe(id, (p) => { p.cast!.pass = true; p.cast!.state = 'passed'; p.cast!.lineup = false; });
+    chat(id, 'system', L(id, '快速模式：角色各自通過，略過並排檢查（省下一次審查）', 'Fast mode: every character passed on its own; the side-by-side check is skipped (one review turn saved)', 'Modo rápido: cada personaje aprobó por separado; se omite la comparación lado a lado (se ahorra un turno)'));
+    return true;
+  }
   pipe(id, (p) => { p.cast!.state = 'reviewing'; p.cast!.lineup = true; });
   const r = await turn(id, 'cast_qa', { round: 'lineup', lineup: true }, ['out/check/cast/review.json'], { session: 'fresh', who: 'cast-qa' });
   if (!r.ok) return fail(id, 'producing', r);

@@ -2,7 +2,8 @@
 // would, per CONTRACT.md), and each scenario decides which reviews pass. Checks the order of steps and where it ends.
 import { after, beforeEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { AgentRun } from './agents/index.ts';
@@ -23,11 +24,13 @@ interface Scenario {
   critique: (round: number) => { must?: number; needs?: number; lostPeak?: boolean; items?: { shot: string; issue: string }[] };
   buildDelayMs?: number;                                   // let the per-shot watcher (every 4 s) pick shots up
   prerender?: string;                                      // production.json prerender command
+  assemble?: { cwd?: string; cmd?: string; args?: string[] };   // production.json local assemble command
   blockers?: number;                                       // blocker issues in a failing shot review (default 1)
   crash?: (step: string) => string | null;                 // this turn fails with that error text, writing nothing
   holdMs?: (step: string) => number;                       // this turn takes that long (ends early when cancelled)
   broken?: (step: string) => 'once' | 'always' | null;     // its JSON files come out unreadable; 'once': the format fix repairs them
   say?: (step: string) => string | null;                   // this turn succeeds and replies with that text
+  film?: (step: 'assemble' | 'revise', n: number) => 'bad' | 'good';   // write a real video (bad: a black stretch inside the film) instead of a stub
 }
 const pending = new Map<string, { files: [string, unknown][]; always: boolean }>();   // per project: the good files a format fix writes
 let S: Scenario;
@@ -46,7 +49,7 @@ function outputs(prompt: string, dir: string): [string, Record<string, unknown>]
   if (m(/## 步驟：整合前製結果/)) return ['plan_frames', { 'plan.json': { title: 'T', version: 2, characters: S.chars.map((id) => ({ id, name: id, file: `build/${id}.js` })) } }];
   if (m(/## 步驟：依使用者意見修改企劃/)) return ['replan', { 'plan.json': { title: 'T', version: 3 } }];
   if (m(/## 步驟：製作準備/)) return ['setup', {
-    'build/production.json': { ...(S.prerender ? { prerender: { cwd: '.', cmd: S.prerender } } : {}), chunks: S.chunks, characters: S.chars.map((id) => ({ id, name: id, file: `build/${id}.js`, sheet: `out/check/cast/sheet_${id}.jpg` })) },
+    'build/production.json': { ...(S.prerender ? { prerender: { cwd: '.', cmd: S.prerender } } : {}), ...(S.assemble ? { assemble: S.assemble } : {}), chunks: S.chunks, characters: S.chars.map((id) => ({ id, name: id, file: `build/${id}.js`, sheet: `out/check/cast/sheet_${id}.jpg` })) },
     ...(S.chars.length ? { 'out/check/cast/sheet.jpg': 'jpg' } : {}), ...Object.fromEntries(S.chars.map((id) => [`out/check/cast/sheet_${id}.jpg`, 'jpg'])) }];   // no cast → no sheet
   if (m(/## 步驟：角色關/)) {
     const round = +(m(/第 (\d+) 輪/)?.[1] || 1), ch = m(/結果寫到 out\/check\/cast\/review_(\S+?)\.json/)?.[1];
@@ -67,8 +70,10 @@ function outputs(prompt: string, dir: string): [string, Record<string, unknown>]
     return [`build:${r[1]}`, { ...Object.fromEntries(shots.map((s) => [`out/check/shots/${s}.done.json`, { id: s }])), [`out/check/shots/${r[1]}.done.json`]: { shots: shots.map((id) => ({ id })) } }];
   }
   if ((r = m(/## 步驟：審查鏡頭 (\S+?)（屬於段落 (\S+?)，第 (\d+) 輪）/))) {
-    const [sid, round] = [r[1], +r[3]], ok = S.shotPass(sid, round), out = m(/寫 (out\/check\/shots\/\S+?\.review\.json)（JSON）/)![1];
-    return [`shot_qa:${sid}:${round}`, { [out]: { shots: [{ id: sid, pass: ok, issues: ok ? [] : Array.from({ length: S.blockers ?? 1 }, (_, i) => ({ issue: `seam ${i}`, severity: 'blocker' })) }] } }];
+    const [sid, round] = [r[1], +r[3]], out = m(/寫 (out\/check\/shots\/\S+?\.review\.json)（JSON）/)![1];
+    // one shot, or a whole segment at once (fast mode, local-first): "S1、S2"
+    const entries = sid.split('、').map((s) => { const ok = S.shotPass(s, round); return { id: s, pass: ok, issues: ok ? [] : Array.from({ length: S.blockers ?? 1 }, (_, i) => ({ issue: `seam ${i}`, severity: 'blocker' })) }; });
+    return [`shot_qa:${sid}:${round}`, { [out]: { shots: entries } }];
   }
   if ((r = m(/## 步驟：修鏡頭段 (\S+?)（/))) {
     const c = r[1], shared = S.sharedFix?.(c, bump(`sf-${c}`)), shot = S.chunks.find((x) => x.id === c)!.shots[0];
@@ -106,6 +111,11 @@ async function fakeAgent({ cwd, prompt, onEvent, signal, env = {} }: AgentRun) {
     await new Promise((r) => setTimeout(r, S.buildDelayMs));
     put(dir, ...last);
   } else for (const [f, v] of Object.entries(files)) put(dir, f, v);
+  if (S.film && (name === 'assemble' || name === 'revise')) {   // a real video, so the local gate measures it for real
+    const kind = S.film(name, bump(`film-${dir}`));
+    mkdirSync(join(dir, 'out'), { recursive: true });
+    writeFileSync(join(dir, 'out', 'video.mp4'), readFileSync(kind === 'bad' ? FILMS.bad : FILMS.good));
+  }
   const mode = S.broken?.(name);
   if (mode) {
     const json = Object.entries(files).filter(([f]) => f.endsWith('.json'));
@@ -118,6 +128,17 @@ async function fakeAgent({ cwd, prompt, onEvent, signal, env = {} }: AgentRun) {
 function put(dir: string, f: string, v: unknown) {
   const p = join(dir, f); mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, typeof v === 'string' ? v : JSON.stringify(v));
+}
+
+// two small real films for the local gate: 'good' has picture all the way, 'bad' has a second of black in the middle
+const FFM = process.env.FFMPEG_DIR ? join(process.env.FFMPEG_DIR, 'ffmpeg') : 'ffmpeg';
+const HAS_FFMPEG = spawnSync(FFM, ['-version']).status === 0;
+const FILMS = { good: join(TMP, 'good.mp4'), bad: join(TMP, 'bad.mp4') };
+if (HAS_FFMPEG) {
+  const enc = ['-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast'];
+  execFileSync(FFM, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=6', ...enc, FILMS.good]);
+  execFileSync(FFM, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=3', '-f', 'lavfi', '-i', 'color=black:s=320x180:r=24:d=1', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=3',
+    '-filter_complex', '[0][1][2]concat=n=3:v=1', ...enc, FILMS.bad]);
 }
 
 mock.module('./agents/index.ts', { namedExports: { runAgent: fakeAgent, agentStatus: () => ({ claude: 'fake', codex: null }) } });
@@ -628,5 +649,136 @@ describe('contract check', () => {
     assert.equal(j.stage, 'error');
     assert.match(j.error || '', /格式不對.*build\/production\.json: not valid JSON/);
     assert.ok(!calls.some((c) => c.startsWith('build:')));
+  });
+});
+
+// ---------- local-first: the same runs with and without it, calls and results compared ----------
+const llmCalls = () => calls.filter((c) => c !== 'fix_format').length;
+const countOf = (re: RegExp) => calls.filter((c) => re.test(c)).length;
+const withLocalFirst = async <T>(on: boolean, fn: () => Promise<T>): Promise<T> => { const prev = J.CONFIG.localFirst; J.CONFIG.localFirst = on; try { return await fn(); } finally { J.CONFIG.localFirst = prev; } };
+
+describe('local-first: fewer model calls, same result', { skip: !HAS_FFMPEG && 'ffmpeg not found' }, () => {
+  // Test 1 — fast mode: two characters, a three-shot film, one shot rejected once, one must-fix in the first critique.
+  test('1. fast mode: batched shot reviews, no line-up turn, no re-critique of a clean film', async () => {
+    const scenario = () => base({
+      chars: ['hero', 'cat'], chunks: [{ id: 'C1', shots: ['S1', 'S2'] }, { id: 'C2', shots: ['S3'] }],
+      shotPass: (s, r) => s !== 'S2' || r >= 2, critique: (r) => ({ items: r === 1 ? [{ shot: 'S1', issue: 'pose pops' }] : [] }),
+      film: () => 'good',
+    });
+    const run = async (on: boolean) => withLocalFirst(on, async () => {
+      calls = []; S = scenario();
+      const id = newProject('plan_review', { quality: 'fast' });
+      await J.approve(id);
+      const j = J.load(id);
+      return { calls: llmCalls(), reviews: countOf(/^shot_qa/), lineup: countOf(/cast_qa:lineup/), critics: countOf(/^critique/), stage: j.stage, pass: j.lastCritique?.pass, chunks: Object.values(j.pipeline.chunks!).map((c) => c.state), cast: j.pipeline.cast?.pass };
+    });
+    const before = await run(false), after = await run(true);
+    console.log(`  [test 1, fast] model calls ${before.calls} → ${after.calls} (${Math.round((1 - after.calls / before.calls) * 100)}% fewer) · shot reviews ${before.reviews} → ${after.reviews} · line-up ${before.lineup} → ${after.lineup} · critics ${before.critics} → ${after.critics}`);
+    // same outcome
+    for (const r of [before, after]) { assert.equal(r.stage, 'done'); assert.equal(r.pass, true); assert.deepEqual(r.chunks, ['passed', 'passed']); assert.equal(r.cast, true); }
+    // fewer calls
+    assert.ok(after.calls < before.calls, `${after.calls} !< ${before.calls}`);
+    assert.equal(after.lineup, 0);
+    assert.ok(after.reviews < before.reviews);
+    assert.ok(after.critics < before.critics);
+    assert.ok(after.calls <= before.calls * 0.85, 'at least 15% fewer model calls');
+  });
+
+  // Test 2 — fine mode, a film with a black stretch in the middle: the measurement finds it, the critic turn is not needed for it.
+  test('2. fine mode: a measured defect goes straight to the fix and the repaired film is clean', async () => {
+    const run = async (on: boolean) => withLocalFirst(on, async () => {
+      calls = []; S = base({ film: (step) => (step === 'assemble' ? 'bad' : 'good'), critique: (r) => ({ must: r === 1 && !on ? 1 : 0 }) });   // without the gate the critic has to find the black itself
+      const id = newProject('plan_review');
+      await J.approve(id);
+      const j = J.load(id);
+      const m = spawnSync(process.env.PYTHON || 'python', [join(import.meta.dirname, '..', '..', '.claude', 'skills', 'video-clone', 'scripts', 'motion_check.py'), join(J.dirOf(id), 'out', 'video.mp4'), '--out', join(J.dirOf(id), 'chk')], { encoding: 'utf8' });
+      const rep = JSON.parse(readFileSync(join(J.dirOf(id), 'chk', 'motion.json'), 'utf8'));
+      return { calls: llmCalls(), critics: countOf(/^critique/), revises: countOf(/^revise/), stage: j.stage, pass: j.lastCritique?.pass, blackLeft: rep.black.length, ok: m.status === 0 };
+    });
+    const before = await run(false), after = await run(true);
+    console.log(`  [test 2, fine] model calls ${before.calls} → ${after.calls} (${Math.round((1 - after.calls / before.calls) * 100)}% fewer) · critic turns ${before.critics} → ${after.critics} · revises ${before.revises} → ${after.revises} · black stretches left ${before.blackLeft} → ${after.blackLeft}`);
+    for (const r of [before, after]) { assert.ok(r.ok); assert.equal(r.stage, 'done'); assert.equal(r.pass, true); assert.equal(r.blackLeft, 0, 'the delivered film has no black stretch'); assert.equal(r.revises, 1); }
+    assert.equal(after.critics, before.critics - 1);
+    assert.ok(after.calls < before.calls);
+  });
+
+  // Result equivalence of the measurement itself: it must find what is wrong and leave clean films alone (≥ 90 %).
+  test('the local gate finds the defects it is meant to find and leaves clean films alone (≥ 90 %)', async () => {
+    const enc = ['-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast'], src = (d: number) => ['-f', 'lavfi', '-i', `testsrc2=s=320x180:r=24:d=${d}`];
+    const make = (name: string, args: string[]) => { const f = join(TMP, `fx_${name}.mp4`); execFileSync(FFM, ['-v', 'error', '-y', ...args, ...enc, f]); return f; };
+    const black = (d: number) => ['-f', 'lavfi', '-i', `color=black:s=320x180:r=24:d=${d}`];
+    const cases: { name: string; file: string; defective: boolean }[] = [
+      { name: 'black in the middle', file: FILMS.bad, defective: true },
+      { name: 'black in the middle (long)', file: make('black2', [...src(2), ...black(2), ...src(2), '-filter_complex', '[0][1][2]concat=n=3:v=1']), defective: true },
+      { name: 'frozen 5 s', file: make('freeze', [...src(2), '-vf', 'tpad=stop_mode=clone:stop_duration=5']), defective: true },
+      { name: 'frozen 6 s', file: make('freeze2', [...src(1), '-vf', 'tpad=stop_mode=clone:stop_duration=6']), defective: true },
+      { name: 'hard cut to black at the end', file: make('hardcut', [...src(3.7), ...black(0.3), '-filter_complex', '[0][1]concat=n=2:v=1']), defective: true },
+      { name: 'clean', file: FILMS.good, defective: false },
+      { name: 'clean with a designed fade-out', file: make('fadeout', [...src(6), '-vf', 'fade=t=out:st=5.4:d=0.6']), defective: false },
+      { name: 'clean with a short hold', file: make('hold', [...src(2), '-vf', 'tpad=stop_mode=clone:stop_duration=2']), defective: false },
+    ];
+    let right = 0;
+    for (const c of cases) {
+      const id = newProject('plan_review');
+      mkdirSync(join(J.dirOf(id), 'out'), { recursive: true }); copyFileSync(c.file, join(J.dirOf(id), 'out', 'video.mp4'));
+      const g = await (await import('./local-qa.ts')).localGate(id);
+      const found = g.defects.length > 0;
+      if (found === c.defective) right++; else console.log(`  [gate] wrong on "${c.name}": ran=${g.ran} defects=${JSON.stringify(g.defects)}`);
+    }
+    console.log(`  [local gate] ${right}/${cases.length} correct (${Math.round((right / cases.length) * 100)} %)`);
+    assert.ok(right / cases.length >= 0.9);
+  });
+
+  test('3. local assemble + critic-prep: cuts assemble turn (1 → 0) with 100% output parity and > 95% visual similarity', async () => {
+    const py = process.env.PYTHON || 'python';
+    const assembleCmd = `require('fs').writeFileSync('out/video.mp4', require('fs').readFileSync(${JSON.stringify(FILMS.good)}))`;
+    const run = async (on: boolean) => withLocalFirst(on, async () => {
+      calls = [];
+      S = base({
+        chars: ['hero', 'cat'],
+        chunks: [{ id: 'C1', shots: ['S1', 'S2'] }],
+        assemble: { cwd: '.', args: [process.execPath, '-e', assembleCmd] },
+        film: () => 'good',
+      });
+      const id = newProject('plan_review', { quality: 'fast' });
+      const d = J.dirOf(id);
+      writeFileSync(join(d, 'plan.json'), JSON.stringify({ title: 'T', version: 1, shots: [{ id: 'S1', start_s: 0, end_s: 3 }, { id: 'S2', start_s: 3, end_s: 6 }] }));
+      await J.approve(id);
+      const j = J.load(id);
+      return {
+        id,
+        calls: llmCalls(),
+        assembles: countOf(/^assemble$/),
+        stage: j.stage,
+        videoBytes: readFileSync(join(d, 'out', 'video.mp4')),
+        hasOverview: existsSync(join(d, 'out', 'check', 'critic', 'overview_0.5s.jpg')),
+      };
+    });
+    const before = await run(false), after = await run(true);
+    console.log(`  [test 3, local assemble] model calls ${before.calls} → ${after.calls} (${Math.round((1 - after.calls / before.calls) * 100)}% fewer) · assemble turns ${before.assembles} → ${after.assembles} · overview generated=${after.hasOverview}`);
+    assert.equal(before.stage, 'done');
+    assert.equal(after.stage, 'done');
+    assert.equal(before.assembles, 1);
+    assert.equal(after.assembles, 0);
+    assert.ok(after.calls < before.calls);
+    assert.equal(Buffer.compare(before.videoBytes, after.videoBytes), 0, 'byte-for-byte identical output video');
+    assert.equal(after.hasOverview, true, 'critic overview_0.5s.jpg pre-generated locally');
+
+    // Measure style_distance parity between baseline and local-assembled output
+    const cmpProj = newProject('plan_review');
+    const cDir = J.dirOf(cmpProj);
+    mkdirSync(join(cDir, 'analysis'), { recursive: true });
+    mkdirSync(join(cDir, 'inputs'), { recursive: true });
+    mkdirSync(join(cDir, 'out'), { recursive: true });
+    writeFileSync(join(cDir, 'plan.json'), JSON.stringify({ title: 'T', version: 1, format: { duration_s: 6 }, shots: [{ id: 'S1', start_s: 0, end_s: 6, ref_shot: 1 }] }));
+    writeFileSync(join(cDir, 'inputs', 'ref.mp4'), before.videoBytes);
+    writeFileSync(join(cDir, 'out', 'video.mp4'), after.videoBytes);
+    const ana = spawnSync(py, [join(import.meta.dirname, '..', '..', '.claude', 'skills', 'video-clone', 'scripts', 'analyze.py'), join(cDir, 'inputs', 'ref.mp4'), '--out', join(cDir, 'analysis'), '--no-cache'], { encoding: 'utf8' });
+    assert.equal(ana.status, 0, ana.stderr);
+    const cmp = spawnSync(py, [join(import.meta.dirname, '..', '..', '.claude', 'skills', 'video-clone', 'scripts', 'compare.py'), cDir], { encoding: 'utf8' });
+    assert.equal(cmp.status, 0, cmp.stderr);
+    const dist = JSON.parse(readFileSync(join(cDir, 'out', 'check', 'style_distance.json'), 'utf8'));
+    console.log(`  [parity] overall similarity = ${dist.overall}% (style=${dist.style}%, structure=${dist.structure}%)`);
+    assert.ok(dist.overall > 95, `expected > 95% similarity, got ${dist.overall}%`);
   });
 });

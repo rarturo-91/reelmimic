@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_QUALITY } from '../../shared/types.ts';
-import type { AgentKind, AgentStatus, Config, ProjectSummary, Quality } from '../../shared/types.ts';
+import type { AgentKind, AgentStatus, Config, ProjectSummary, QwenTtsStatus, Quality, SavedStyle } from '../../shared/types.ts';
 import { api } from './api.ts';
 import { I, BrandMark, Orb, Seg, AutoText, ago, RoundsEditor, QualityPicker, QUALITY_INFO, estimate } from './ui.tsx';
 import type { IconName, RoundValues } from './ui.tsx';
@@ -97,7 +97,19 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
   const [drag, setDrag] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   const [rounds, setRounds] = useState<RoundValues>({}), [roundsOpen, setRoundsOpen] = useState(false), [config, setConfig] = useState<Config | null>(null);
   const [quality, setQuality] = useState<Quality>(DEFAULT_QUALITY), [qualityOpen, setQualityOpen] = useState(false);
-  useEffect(() => { api.config().then(setConfig).catch(() => {}); }, []);
+  const [styles, setStyles] = useState<SavedStyle[]>([]), [styleId, setStyleId] = useState<string>('');
+  const [styleVariation, setStyleVariation] = useState(''), [varyName, setVaryName] = useState(''), [autoVary, setAutoVary] = useState(false), [savingVary, setSavingVary] = useState(false), [varySavedMsg, setVarySavedMsg] = useState('');
+  const [voiceClone, setVoiceClone] = useState(false), [voiceFile, setVoiceFile] = useState<File | null>(null), [voiceRefText, setVoiceRefText] = useState(''), [qwenStatus, setQwenStatus] = useState<QwenTtsStatus | null>(null);
+  const voicePick = useRef<HTMLInputElement>(null);
+  useEffect(() => { api.config().then(setConfig).catch(() => {}); api.styles().then(setStyles).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!voiceClone) return;
+    let alive = true;
+    const poll = () => api.qwenTtsStatus().then((st) => { if (alive) setQwenStatus(st); }).catch(() => {});
+    poll();
+    const id = setInterval(() => { if (qwenStatus?.state === 'downloading') poll(); }, 2500);
+    return () => { alive = false; clearInterval(id); };
+  }, [voiceClone, qwenStatus?.state]);
   const preset = config?.presets?.[quality], defaults = preset ? { castRounds: preset.castRounds, chunkRounds: preset.chunkRounds, finalRounds: preset.finalRounds } : null;
   const customRounds = Object.entries(rounds).filter(([, v]) => v != null);
   const pick = useRef<HTMLInputElement>(null), assets = useRef<HTMLInputElement>(null);
@@ -109,12 +121,29 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
     if (first) setAgent(first);
   }, [agents, agent]);
   const validUrl = /^https?:\/\//.test(url.trim());
-  const ok = (file || validUrl) && brief.trim() && !busy;
+  const selectedStyle = styles.find((x) => x.id === styleId) || null;
+  const ok = (file || validUrl || !!selectedStyle) && brief.trim() && (!voiceClone || !!voiceFile) && !busy;
   const setVideo = (f: File | null | undefined) => { if (f && f.type.startsWith('video/')) { setFile(f); setUrl(''); setLinkMode(false); setErr(''); } else if (f) setErr('請選擇影片檔（mp4 / mov / webm）'); };
+  const saveModifiedStyle = async () => {
+    if (!selectedStyle || !styleVariation.trim() || savingVary) return;
+    setSavingVary(true); setErr(''); setVarySavedMsg('');
+    try {
+      const created = await api.varyStyle(selectedStyle.id, { name: varyName.trim() || undefined, variation: styleVariation.trim() });
+      setStyles((prev) => [created, ...prev]);
+      setStyleId(created.id);
+      setStyleVariation(''); setVaryName('');
+      setVarySavedMsg(created.name);
+    } catch (e) { setErr((e as Error).message); }
+    setSavingVary(false);
+  };
   const submit = async () => {
     if (!ok) return; setBusy(true); setErr('');
     const f = new FormData();
-    if (file) f.append('reference', file); else f.append('url', url.trim());
+    if (file) f.append('reference', file); else if (validUrl) f.append('url', url.trim());
+    if (selectedStyle) f.append('styleId', selectedStyle.id);
+    if (selectedStyle && autoVary) f.append('autoVary', '1');
+    if (selectedStyle && styleVariation.trim()) f.append('styleVariation', styleVariation.trim());
+    if (voiceClone && voiceFile) { f.append('voiceClone', '1'); f.append('voiceSample', voiceFile); if (voiceRefText.trim()) f.append('voiceRefText', voiceRefText.trim()); }
     f.append('brief', brief); f.append('agent', agent); f.append('quality', quality); f.append('lang', document.documentElement.lang || 'zh-TW');
     inputs.forEach((x) => f.append('inputs', x));
     customRounds.forEach(([k, v]) => f.append(k, String(v)));
@@ -144,6 +173,75 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
           </div>
         )}
         <input ref={pick} type="file" accept="video/*" hidden onChange={(e) => { setVideo(e.target.files![0]); e.target.value = ''; }} />
+        {styles.length > 0 && (
+          <div className="styles-box">
+            <div className="styles-head">
+              <span className="eyebrow">已儲存風格</span>
+              {selectedStyle ? <button type="button" className="btn sm plain" onClick={() => { setStyleId(''); setVarySavedMsg(''); }}>不使用儲存風格</button>
+                : <span className="small faint">套用此風格後可直接略過參考影片分析</span>}
+            </div>
+            <div className="style-strip">
+              {styles.map((st) => (
+                <button key={st.id} type="button" className={`style-card ${styleId === st.id ? 'on' : ''}`} onClick={() => { setStyleId(styleId === st.id ? '' : st.id); setVarySavedMsg(''); }}>
+                  <div className="style-thumb">{st.thumb ? <img src={api.styleThumb(st.id)} alt={st.name} /> : <I n="wand" />}</div>
+                  <div className="style-meta">
+                    <b data-no-i18n>{st.name}</b>
+                    <span className="tiny faint" data-no-i18n>{st.engine || st.style || 'style'}{st.engineFrozen ? ' · linked' : ''}{st.variation ? ' · mod' : ''}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+            {selectedStyle && (
+              <div className="style-vary fade-in">
+                <div className="small faint" style={{ marginBottom: 6 }}>風格變化（選填）</div>
+                <div className="style-vary-row">
+                  <input placeholder="描述你想如何調整這個風格，例如：改成霓虹賽博龐克配色、粗體手寫字幕…" value={styleVariation} onChange={(e) => setStyleVariation(e.target.value)} />
+                  <input style={{ maxWidth: 180 }} placeholder="修改風格名稱（可留空）" value={varyName} onChange={(e) => setVaryName(e.target.value)} />
+                  <button type="button" className="btn sm" disabled={!styleVariation.trim() || savingVary} onClick={saveModifiedStyle}>
+                    <I n="spark" />{savingVary ? '…' : '儲存為修改風格'}
+                  </button>
+                </div>
+                {varySavedMsg && <div className="tiny" style={{ color: 'var(--green)', marginTop: 6 }}>已儲存修改風格：<span data-no-i18n>{varySavedMsg}</span></div>}
+              </div>
+            )}
+            <label className="auto-vary-check" title="勾選後會保留節奏結構，並自動微調配色、字體、運鏡動作與繪畫風格">
+              <input type="checkbox" checked={autoVary} onChange={(e) => setAutoVary(e.target.checked)} />
+              <span>自主變化（色彩、字體、動作與畫風）</span>
+            </label>
+          </div>
+        )}
+        <div className="voice-box">
+          <label className="auto-vary-check" style={{ marginTop: 0 }}>
+            <input type="checkbox" checked={voiceClone} onChange={(e) => setVoiceClone(e.target.checked)} />
+            <span>本地語音複製（Qwen3-TTS 1.7B）</span>
+          </label>
+          {voiceClone && (
+            <div className="voice-body fade-in">
+              <div className="voice-row">
+                <button type="button" className={`btn sm ${voiceFile ? 'on' : ''}`} onClick={() => voicePick.current!.click()}>
+                  <I n="clip" />{voiceFile ? voiceFile.name : '上傳參考音檔（3–30 秒清晰人聲）'}
+                </button>
+                <input ref={voicePick} type="file" accept="audio/*" hidden onChange={(e) => { setVoiceFile(e.target.files?.[0] || null); e.target.value = ''; }} />
+                <input placeholder="參考音檔逐字稿（選填，可提升複製準確度）" value={voiceRefText} onChange={(e) => setVoiceRefText(e.target.value)} />
+              </div>
+              {qwenStatus && (
+                <div className={`voice-notice ${qwenStatus.modelDownloaded ? 'ok' : qwenStatus.state === 'downloading' ? 'busy' : 'warn'}`}>
+                  {qwenStatus.state === 'downloading' ? (
+                    <><span className="spin-ring" style={{ width: 12, height: 12 }} /><span>正在下載 Qwen3-TTS-12Hz-1.7B-Base 模型…</span></>
+                  ) : qwenStatus.modelDownloaded ? (
+                    <><I n="check" s={2.4} /><span>Qwen3-TTS-12Hz-1.7B-Base 模型已就緒</span></>
+                  ) : (
+                    <>
+                      <I n="alert" s={2.2} />
+                      <span className="grow">尚未下載 Qwen3-TTS-12Hz-1.7B-Base 模型：開始流程前將自動下載並通知你</span>
+                      <button type="button" className="btn sm" onClick={() => api.downloadQwenTts().then(setQwenStatus).catch(() => {})}>立即下載模型</button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         <AutoText minRows={3} placeholder="你想做什麼樣的影片？主題、長度、角色、想保留參考片的哪些地方…" value={brief} onChange={(e) => setBrief(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
         <div className="comp-bar">
