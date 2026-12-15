@@ -97,6 +97,29 @@ Compared to upstream `edenfunf/reelmimic`, this fork adds:
 - **Local-first pipeline optimizations (less CLI/LLM usage):** Deterministic steps (`motion_score.py from-ref` + `compile`, `look.mts` contact sheets/scans, and `compare.py` `style_distance.json`) run locally on the server before invoking agents, cutting unnecessary CLI turns and token usage.
 - **Three.js 2D engine (`three-2d`):** Hardware-accelerated orthographic WebGL 2D engine (`.claude/skills/three-2d/` + `three-2d-motion` style) wired directly to Motion Score (`Score.cam`) and `render.mjs`, validated with `compare.py` (75.3% overall similarity, 95.5% structure, 84.7% camera, 100% peaks at ~57 ms/frame).
 
+### How this changes the pipeline
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-diff-dark.png">
+  <img src="docs/assets/pipeline-diff-light.png" alt="ReelMimic Pipeline: Upstream vs. Local-First Fork" width="860">
+</picture>
+</p>
+
+| Stage | Upstream | This fork (Local-First) | Impact |
+|---|---|---|---|
+| **Style & Engine Discovery** | Runs `analyzing` and AI `styling` on every video | **Saved Styles + linked skill snapshot** skips `analyzing` and `styling` when reusing a style (supports `@username` auto-naming, variations, and autonomous creative variation) | Saves 100% of analysis + style turns on reuse |
+| **Voice Preparation** | External TTS keys or manual audio | Optional **local `Qwen3-TTS-12Hz-1.7B-Base` voice cloning** before starting (auto-downloads & notifies if missing) | Zero-API local voice cloning |
+| **Pre-Production Assets** | Dedicated `pre_assets` AI agent turn | Server runs `local_assets.py` for `to_fetch` assets first; falls back to `pre_assets` only if any item fails | `-1` AI turn when all assets resolve locally |
+| **Production Setup** | Director AI runs `motion_score.py` inside setup | Server pre-runs `motion_score.py from-ref` + `compile` locally before setup (`runLocalMotionScore`) | Fewer LLM tool calls & tokens |
+| **Cast & Shot QA** | Cast lineup AI turn + 1 fresh QA agent per shot | **Fast mode:** skips cast lineup when all characters pass (`fast`) and batches shot QA per segment | Major turn reduction on multi-shot segments |
+| **Assembly & Post-Render Scan** | Director AI renders/encodes `out/video.mp4` | Server runs `runLocalAssemble` + `look.mts` locally (`-1` Director turn) | `-1` full Director turn |
+| **Final Critic Prep & QA Gate** | Critic AI runs `compare.py`, prep scripts, and hunts black/freeze defects | Server pre-computes `compare.py` + `local_critic_prep.py`; `local-qa.ts` (`motion_check.py`) routes deterministic black/freeze/hard-cut defects straight to Revise | Critic AI reserved for creative judgment |
+| **2D Rendering** | Canvas/DOM, watercolor, and stop-motion engines | Adds `three-2d` orthographic WebGL engine wired to `Score.cam` | ~57 ms/frame hardware-accelerated 2D |
+
+> [!NOTE]
+> `LOCAL_FIRST` is enabled by default in `app/server/store.ts`. Every local offload is non-fatal and safely falls back to the corresponding AI agent turn if a local tool or output is unavailable. Benchmarked before merging into `main`: **-33% model calls with 100% `compare.py` visual parity**.
+
 ## Good to know
 
 - **2D only, eight drawing engines:** vector / motion graphics (built on

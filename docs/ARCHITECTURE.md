@@ -3,7 +3,7 @@
 # Architecture
 
 ReelMimic has three layers: the **web app** (React), the **server** (Node — runs the workflow and dispatches
-agents; both are TypeScript and share their API types in `app/shared/types.ts`) and the **agent workspace** (the repo root, where Claude Code or Codex read skills, write files and render).
+agents; both are TypeScript and share their API types in `app/shared/types.ts`) and the **agent workspace** (the repo root, where Antigravity, Claude Code, or Codex read skills, write files and render).
 The layers talk only through **files**: agents write files as specified in `CONTRACT.md`, the server decides whether a
 step is done by checking whether the files it must produce were updated, and the web app renders those files directly.
 So you can swap the agent, add an engine or change the UI without touching the other layers.
@@ -19,6 +19,10 @@ Server (app/server)
    ├─ preprod.ts        analysis → style → plan (characters and assets drafted in parallel)
    ├─ production.ts     setup → cast gate → shot line (parallel builders, per-shot review) → assemble
    ├─ prerender.ts      background render of passed segments (engines with a frame cache), stopped by Cancel
+   ├─ local-ops.ts      local-first offload (motion_score, local_assets, assemble, look.mts, compare, critic prep)
+   ├─ local-qa.ts       deterministic final QA gate (motion_check.py → black frames, freezes, hard cut to black)
+   ├─ styles.ts         saved styles library, linked engine skill snapshots, social @handle naming & variations
+   ├─ qwen-tts.ts       local Qwen3-TTS-12Hz-1.7B-Base voice cloning & automatic model download
    ├─ cast.ts           cast gate: per-character review/fix in parallel, line-up check, serial fallback
    ├─ final.ts          final panel: critic ⇄ revise
    ├─ review.ts         the review → fix loop every gate shares (round limits, needs_user, pass rule)
@@ -28,7 +32,7 @@ Server (app/server)
    ├─ store.ts          job.json (written atomically), event log, live-update bus, round limits and quality presets
    ├─ inputs.ts         required inputs and lyric timing
    ├─ prompts.ts        the instructions each step gives its agent (edits apply on the next turn, no restart)
-   └─ agents/index.ts   agent adapters: Claude Code / Codex → one event stream
+   └─ agents/index.ts   agent adapters: Antigravity / Claude Code / Codex → one event stream
    │  spawn (prompt on stdin, events streamed on stdout)
    ▼
 Agent workspace (repo root)
@@ -119,6 +123,21 @@ Design points:
   fixed while the builder still has the details in mind.
 - **Engine snapshot**: at approval the engine skill is copied to `build/engine/<engine>/`, so improving a skill never
   changes a job mid-flight.
+
+### Local-first pipeline offload
+
+When `CONFIG.localFirst` is enabled (default `true`), the server executes deterministic steps directly in `local-ops.ts` and `local-qa.ts` before dispatching LLM agents, falling back to the regular agent turn whenever a local tool fails or is incomplete:
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-diff-dark.png">
+  <img src="assets/pipeline-diff-light.png" alt="ReelMimic Pipeline: Upstream vs. Local-First Fork" width="860">
+</picture>
+</p>
+
+- **100% local execution**: `runLocalPreAssets` (`local_assets.py` for `to_fetch` plan assets), `runLocalMotionScore` (`motion_score.py from-ref` + `compile`), `runLocalAssemble` (`production.json` assemble command or `render.mjs --frames` + `--encode`), `runLocalLook` (`look.mts` contact sheet & scan), `runLocalCompare` (`compare.py`), `runLocalCriticPrep` (`local_critic_prep.py` overview & peak strips), and `localGate` (`motion_check.py` routing measured black frames, freezes ≥ 4 s, and hard cuts to black directly to `revise` without spending a critic turn).
+- **Fast-mode QA reductions**: when `quality === 'fast'`, `castGate` skips the side-by-side lineup turn once every individual character passes, and `production.ts` batches shot QA per segment instead of spawning one fresh reviewer per shot.
+- **Kept on AI agents**: creative planning (`plan_core`, character drafts, replanning), setup architecture, shot/scene coding & rendering, individual character/shot creative QA, and final creative critique/revision.
 
 ## 3. File contract
 
