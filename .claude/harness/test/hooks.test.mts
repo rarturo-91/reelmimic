@@ -17,10 +17,10 @@ delete ENV.REELMIMIC_PROJECTS;
 
 // The exact command line .claude/settings.json gives Claude Code.
 const HOOK = (kind: string) => ['--disable-warning=ExperimentalWarning', join(ROOT, '.claude/harness/hooks/dispatch.mjs'), kind];
-const KIND: Record<string, string> = { 'pre-tool-use': 'pre', 'post-tool-use': 'post', stop: 'stop' };
+const KIND: Record<string, string> = { 'pre-tool-use': 'pre', 'post-tool-use': 'post', 'pre-invocation': 'pre-inv', stop: 'stop' };
 
-function hook(name: string, event: object | string, env: NodeJS.ProcessEnv = ENV) {
-  const r = spawnSync(process.execPath, HOOK(KIND[name]),
+function hook(name: string, event: object | string, env: NodeJS.ProcessEnv = ENV, extraArgs: string[] = []) {
+  const r = spawnSync(process.execPath, [...HOOK(KIND[name]), ...extraArgs],
     { input: typeof event === 'string' ? event : JSON.stringify(event), env, encoding: 'utf8', timeout: 120_000 });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout ? JSON.parse(r.stdout) : null;
@@ -122,4 +122,33 @@ test('pre → post by tool_use_id: a video from just before this call is not tak
   const out = hook('post-tool-use', ev);
   assert.match(out.hookSpecificOutput.additionalContext, /wrote no new video at .*video\.mp4 during this call/);
   assert.equal(hook('stop', { session_id: 'since' }), null, 'nothing rendered, nothing to look at');
+});
+
+test('antigravity (--agy): pre-tool-use deny/allow and post -> pre-invocation -> stop cycle', { skip: !ffmpeg && 'ffmpeg not found' }, () => {
+  const deny = hook('pre-tool-use', { conversationId: 'agy-1', cwd: ROOT, toolCall: { id: 'tc1', name: 'run_command', args: { CommandLine: 'git add -f projects' } } }, ENV, ['--agy']);
+  assert.equal(deny.decision, 'deny');
+  assert.match(deny.reason, /^\[harness:git-add-projects\].*projects-private/);
+
+  const allow = hook('pre-tool-use', { conversationId: 'agy-1', cwd: ROOT, toolCall: { id: 'tc2', name: 'run_command', args: { CommandLine: 'git status' } } }, ENV, ['--agy']);
+  assert.deepEqual(allow, { decision: 'allow' });
+
+  const proj = join(TMP, 'agy-proj'); mkdirSync(join(proj, 'out'), { recursive: true });
+  execFileSync(bin('ffmpeg'), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=24:d=2', '-pix_fmt', 'yuv420p', join(proj, 'out', 'video.mp4')]);
+  const S = 'agy-film';
+  const postOut = hook('post-tool-use', { conversationId: S, cwd: proj, toolCall: { id: 'tc3', name: 'run_command', args: { CommandLine: 'node render.mjs --encode --out=out/video.mp4' } } }, ENV, ['--agy']);
+  assert.deepEqual(postOut, {});
+
+  const inv1 = hook('pre-invocation', { conversationId: S, invocationNum: 1 }, ENV, ['--agy']);
+  const msg = inv1?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+  const sheet = /Contact sheet: (\S+\.jpg)/.exec(msg)?.[1];
+  assert.ok(sheet && existsSync(sheet), msg);
+  assert.deepEqual(hook('pre-invocation', { conversationId: S, invocationNum: 2 }, ENV, ['--agy']), {});
+
+  const stopBlock = hook('stop', { conversationId: S, continuationActive: false }, ENV, ['--agy']);
+  assert.equal(stopBlock.decision, 'continue');
+  assert.match(stopBlock.reason, /look-after-render[\s\S]*video\.mp4/);
+  assert.deepEqual(hook('stop', { conversationId: S, continuationActive: true }, ENV, ['--agy']), {});
+
+  hook('post-tool-use', { conversationId: S, cwd: proj, toolCall: { id: 'tc4', name: 'view_file', args: { AbsolutePath: sheet } } }, ENV, ['--agy']);
+  assert.deepEqual(hook('stop', { conversationId: S, continuationActive: false }, ENV, ['--agy']), {});
 });

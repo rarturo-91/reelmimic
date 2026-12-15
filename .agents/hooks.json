@@ -1,0 +1,42 @@
+{
+  "reelmimic-harness": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|view_file|write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content|sed_file|notebook_edit|grep_search",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning ../.claude/harness/hooks/dispatch.mjs pre --agy",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command|read_file|view_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning ../.claude/harness/hooks/dispatch.mjs post --agy",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node --disable-warning=ExperimentalWarning ../.claude/harness/hooks/dispatch.mjs pre-inv --agy",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node --disable-warning=ExperimentalWarning ../.claude/harness/hooks/dispatch.mjs stop --agy",
+        "timeout": 15
+      }
+    ]
+  }
+}

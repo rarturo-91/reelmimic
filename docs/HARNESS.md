@@ -38,8 +38,8 @@ skipped properly, so `'http://…'` does not start a comment.
 | `projects-private` | hook | **hook** [policy.mts](../.claude/harness/policy.mts) — `git add` of anything under projects/ (or -f over it) is denied<br>**git** [.gitignore](../.gitignore) — ignored, so only a forced add could stage it |
 | `one-server` | hook | **hook** [policy.mts](../.claude/harness/policy.mts) — starting a server on the real projects/ while one answers /api/health is denied<br>**runtime** [restart.sh](../app/restart.sh) — the sanctioned restart refuses while agents are working<br>**ci** [jobs.test.ts](../app/server/jobs.test.ts) — tests run against a throwaway projects dir |
 
-- **hook** — Claude Code hook: every tool call of every Claude Code session in the repo, the app’s production agents included
-- **runtime** — the app pipeline: gates every production job, Claude Code or Codex
+- **hook** — Agent hook (.claude/settings.json & .agents/hooks.json): every tool call of every Antigravity or Claude Code session in the repo, the app’s production agents included
+- **runtime** — the app pipeline: gates every production job (Antigravity, Claude Code, or Codex)
 - **ci** — GitHub Actions on every push and pull request
 - **tool** — a script the workflow runs, whose output is the evidence
 - **git** — repository configuration

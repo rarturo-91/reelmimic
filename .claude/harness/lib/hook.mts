@@ -7,7 +7,7 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sessionDir } from '../hooks/fast.mjs';
+import { queueNote, sessionDir } from '../hooks/fast.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..').replace(/\\/g, '/');
 
@@ -40,18 +40,45 @@ export function audit(rec: Record<string, unknown>) {
 }
 
 /** Run a handler on the raw event and print its decision. Never throws: errors are audited and mean "no decision". */
-export async function respond(name: string, raw: string, handle: Handler) {
+export async function respond(name: string, raw: string, handle: Handler, opts?: { agy?: boolean; normalized?: HookEvent }) {
   let e: HookEvent = {};
+  const agy = !!opts?.agy;
   try {
-    e = JSON.parse(raw || '{}');
+    const parsed = JSON.parse(raw || '{}');
+    e = opts?.normalized ?? parsed;
     if (process.env.REELMIMIC_HARNESS_DEBUG) audit({ hook: name, debug: e });
     const out = await handle(e);
+    if (agy) {
+      if (name === 'pre-tool-use') {
+        const res = out && 'hookSpecificOutput' in out && out.hookSpecificOutput.hookEventName === 'PreToolUse'
+          ? { decision: out.hookSpecificOutput.permissionDecision, reason: out.hookSpecificOutput.permissionDecisionReason }
+          : { decision: 'allow' };
+        if (out) audit({ hook: name, session: e.session_id, tool: e.tool_name, out: res });
+        process.stdout.write(JSON.stringify(res));
+      } else if (name === 'post-tool-use') {
+        if (out && 'hookSpecificOutput' in out && out.hookSpecificOutput.hookEventName === 'PostToolUse') {
+          queueNote(e.session_id, out.hookSpecificOutput.additionalContext);
+          audit({ hook: name, session: e.session_id, tool: e.tool_name, out: { queuedNote: true } });
+        }
+        process.stdout.write('{}');
+      } else if (name === 'stop') {
+        const res = out && 'decision' in out && out.decision === 'block'
+          ? { decision: 'continue', reason: out.reason }
+          : {};
+        if (out) audit({ hook: name, session: e.session_id, tool: e.tool_name, out: res });
+        process.stdout.write(JSON.stringify(res));
+      } else {
+        process.stdout.write('{}');
+      }
+      return;
+    }
     if (out) {
       audit({ hook: name, session: e.session_id, tool: e.tool_name, out });
       process.stdout.write(JSON.stringify(out));
     }
   } catch (err) {
     audit({ hook: name, session: e.session_id, tool: e.tool_name, error: String((err as Error)?.stack || err) });
+    if (agy) process.stdout.write(name === 'pre-tool-use' ? '{"decision":"allow"}' : '{}');
   }
 }
 

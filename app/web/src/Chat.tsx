@@ -63,9 +63,14 @@ export function buildThread(job: Job) {
 
 // ---------- steps ----------
 const TOOL: Record<string, [IconName, string]> = {
-  Bash: ['term', '執行'], shell: ['term', '執行'], PowerShell: ['term', '執行'], Read: ['doc', '閱讀'], Write: ['pencil', '寫入'], Edit: ['pencil', '修改'],
-  MultiEdit: ['pencil', '修改'], edit: ['pencil', '修改'], Glob: ['search', '尋找檔案'], Grep: ['search', '搜尋'], Skill: ['wand', '載入技能'],
-  WebFetch: ['globe', '讀取網頁'], WebSearch: ['globe', '搜尋網路'], TodoWrite: ['check', '整理待辦'], Task: ['layers', '派出子任務'], Agent: ['layers', '派出子任務'],
+  Bash: ['term', '執行'], shell: ['term', '執行'], PowerShell: ['term', '執行'], run_command: ['term', '執行'],
+  Read: ['doc', '閱讀'], read_file: ['doc', '閱讀'], view_file: ['doc', '閱讀'],
+  Write: ['pencil', '寫入'], write_file: ['pencil', '寫入'], write_to_file: ['pencil', '寫入'],
+  Edit: ['pencil', '修改'], MultiEdit: ['pencil', '修改'], edit: ['pencil', '修改'], edit_file: ['pencil', '修改'], replace_file_content: ['pencil', '修改'], multi_replace_file_content: ['pencil', '修改'], sed_file: ['pencil', '修改'],
+  Glob: ['search', '尋找檔案'], find_by_name: ['search', '尋找檔案'], list_dir: ['search', '尋找檔案'],
+  Grep: ['search', '搜尋'], grep_search: ['search', '搜尋'], Skill: ['wand', '載入技能'],
+  WebFetch: ['globe', '讀取網頁'], read_url_content: ['globe', '讀取網頁'], WebSearch: ['globe', '搜尋網路'], search_web: ['globe', '搜尋網路'],
+  TodoWrite: ['check', '整理待辦'], Task: ['layers', '派出子任務'], Agent: ['layers', '派出子任務'], invoke_subagent: ['layers', '派出子任務'],
 };
 const IMG = /\.(jpe?g|png|webp)$/i;
 const CMD: [RegExp, string][] = [
@@ -90,14 +95,14 @@ function toSteps(id: string, raw: LogEvent[]) {
     if (e.type === 'tool') {
       const [ico, verb]: [IconName, string] = TOOL[e.name] || ['term', e.name];
       const p = relPath(id, e.detail);
-      if (e.name === 'Read' && IMG.test(p.rel)) {
+      if (['Read', 'read_file', 'view_file'].includes(e.name) && IMG.test(p.rel)) {
         const prev = out[out.length - 1];
         const thumb = p.inProject ? api.file(id, p.rel) : null;
         if (prev?.kind === 'frames') { prev.n++; if (thumb && prev.thumbs.length < 6) prev.thumbs.push(thumb); prev.det = p.rel; continue; }
         out.push({ kind: 'frames', ico: 'eye', verb: '查看影格', det: p.rel, n: 1, thumbs: thumb ? [thumb] : [], ts: e.ts });
         continue;
       }
-      const isCmd = ['Bash', 'shell', 'PowerShell'].includes(e.name);
+      const isCmd = ['Bash', 'shell', 'PowerShell', 'run_command'].includes(e.name);
       out.push({ kind: 'tool', ico, verb: isCmd ? cmdLabel(String(e.detail || '')) : verb, det: isCmd ? String(e.detail || '') : p.rel, ts: e.ts });
     } else if (e.type === 'text' || e.type === 'thinking') out.push({ kind: 'thought', text: e.text, ts: e.ts });
     else if (e.type === 'error') out.push({ kind: 'err', text: e.text, ts: e.ts });
@@ -191,7 +196,7 @@ export function Conversation({ id, s, tag, setTag, onZoom }: { id: string; s: Sn
     <aside className="convo">
       <div className="convo-h">
         <Orb size={30} live={working} idle={!working} />
-        <div className="grow"><b>AI 導演</b><div className="sub">{job.agent === 'codex' ? 'Codex' : 'Claude Code'}{working && <><span>·</span><span className="dot live" />{live.length > 1 ? `${live.length} 個 agent 同時工作中` : '工作中'}</>}</div></div>
+        <div className="grow"><b>AI 導演</b><div className="sub">{job.agent === 'antigravity' ? 'Antigravity' : job.agent === 'codex' ? 'Codex' : 'Claude Code'}{working && <><span>·</span><span className="dot live" />{live.length > 1 ? `${live.length} 個 agent 同時工作中` : '工作中'}</>}</div></div>
         <Seg value={tab} onChange={setTab} options={[{ value: 'chat', label: '對話' }, { value: 'log', label: '紀錄' }]} />
       </div>
       {tab === 'log' ? <LogView id={id} job={job} /> : <>

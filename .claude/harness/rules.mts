@@ -8,8 +8,8 @@ export type Layer = 'hook' | 'runtime' | 'ci' | 'tool' | 'git' | 'prompt';
 export interface Enforcement { layer: Layer; at: string; how: string }
 
 export const LAYERS: Record<Layer, string> = {
-  hook: 'Claude Code hook: every tool call of every Claude Code session in the repo, the app’s production agents included',
-  runtime: 'the app pipeline: gates every production job, Claude Code or Codex',
+  hook: 'Agent hook (.claude/settings.json & .agents/hooks.json): every tool call of every Antigravity or Claude Code session in the repo, the app’s production agents included',
+  runtime: 'the app pipeline: gates every production job (Antigravity, Claude Code, or Codex)',
   ci: 'GitHub Actions on every push and pull request',
   tool: 'a script the workflow runs, whose output is the evidence',
   git: 'repository configuration',

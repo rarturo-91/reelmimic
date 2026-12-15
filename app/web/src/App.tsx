@@ -22,6 +22,8 @@ function useTheme(): [string, () => void] {
   return [t, () => { const n = t === 'dark' ? 'light' : 'dark'; store.set('theme', n); setT(n); }];
 }
 
+const agentName = (a: AgentKind) => (a === 'antigravity' ? 'Antigravity' : a === 'codex' ? 'Codex' : 'Claude Code');
+
 export default function App() {
   const r = useRoute(), [theme, toggle] = useTheme();
   const [agents, setAgents] = useState<Partial<AgentStatus> | undefined>(undefined);
@@ -33,6 +35,7 @@ export default function App() {
         <a className="brand" href="#/"><BrandMark />ReelMimic</a>
         <span className="sp" />
         <button className="agents-cap" title="已連線的 AI 導演（點一下重新偵測）" disabled={agents === undefined} onClick={() => loadAgents(true)}>
+          <span><i className={`dot ${agents === undefined ? '' : agents?.antigravity ? 'on' : 'bad'}`} /><span className="lbl">Antigravity</span></span>
           <span><i className={`dot ${agents === undefined ? '' : agents?.claude ? 'on' : 'bad'}`} /><span className="lbl">Claude Code</span></span>
           <span><i className={`dot ${agents === undefined ? '' : agents?.codex ? 'on' : 'bad'}`} /><span className="lbl">Codex</span></span>
         </button>
@@ -80,7 +83,7 @@ function Home({ agents }: { agents?: Partial<AgentStatus> }) {
         <div className="plist">{list.map((p, i) => (
           <a key={p.id} className="pcard fade-in" onMouseEnter={(e) => { const v = e.currentTarget.querySelector('video'); if (v) { v.currentTime = 3; v.play().catch(() => {}); } }} onMouseLeave={(e) => e.currentTarget.querySelector('video')?.pause()} style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }} href={`#/p/${p.id}`}>
             <div className="th" style={{ backgroundImage: p.thumb ? `url("${api.file(p.id, p.thumb)}")` : undefined }}>{p.stage === 'done' && <video muted loop playsInline preload="none" src={api.file(p.id, 'out/video.mp4')} onError={(e) => e.currentTarget.remove()} />}<Status stage={p.stage} /></div>
-            <div className="meta"><b>{p.title}</b><div className="small faint" style={{ marginTop: 2 }}>{p.agent === 'codex' ? 'Codex' : 'Claude Code'} · {ago(p.updatedAt)}{p.needs ? ` · ${p.needs} 項待你提供` : ''}</div></div>
+            <div className="meta"><b>{p.title}</b><div className="small faint" style={{ marginTop: 2 }}>{agentName(p.agent)} · {ago(p.updatedAt)}{p.needs ? ` · ${p.needs} 項待你提供` : ''}</div></div>
           </a>))}</div>
       </section>}
     </main>
@@ -90,7 +93,7 @@ function Home({ agents }: { agents?: Partial<AgentStatus> }) {
 const ytId = (u: string) => (u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/) || [])[1];
 function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
   const [file, setFile] = useState<File | null>(null), [url, setUrl] = useState(''), [linkMode, setLinkMode] = useState(false);
-  const [brief, setBrief] = useState(''), [agent, setAgent] = useState<AgentKind>('claude'), [inputs, setInputs] = useState<File[]>([]);
+  const [brief, setBrief] = useState(''), [agent, setAgent] = useState<AgentKind>('antigravity'), [inputs, setInputs] = useState<File[]>([]);
   const [drag, setDrag] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   const [rounds, setRounds] = useState<RoundValues>({}), [roundsOpen, setRoundsOpen] = useState(false), [config, setConfig] = useState<Config | null>(null);
   const [quality, setQuality] = useState<Quality>(DEFAULT_QUALITY), [qualityOpen, setQualityOpen] = useState(false);
@@ -100,7 +103,11 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
   const pick = useRef<HTMLInputElement>(null), assets = useRef<HTMLInputElement>(null);
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
-  useEffect(() => { if (agents && !agents.claude && agents.codex) setAgent('codex'); }, [agents]);
+  useEffect(() => {
+    if (!agents || agents[agent]) return;
+    const first = (['antigravity', 'claude', 'codex'] as AgentKind[]).find((k) => agents[k]);
+    if (first) setAgent(first);
+  }, [agents, agent]);
   const validUrl = /^https?:\/\//.test(url.trim());
   const ok = (file || validUrl) && brief.trim() && !busy;
   const setVideo = (f: File | null | undefined) => { if (f && f.type.startsWith('video/')) { setFile(f); setUrl(''); setLinkMode(false); setErr(''); } else if (f) setErr('請選擇影片檔（mp4 / mov / webm）'); };
@@ -151,6 +158,7 @@ function Composer({ agents }: { agents?: Partial<AgentStatus> }) {
             <I n="sliders" /><span className="lbl-wide">審查輪數</span>{customRounds.length > 0 && <span className="n">{customRounds.length}</span>}</button>}
           <span className="grow" />
           <Seg value={agent} onChange={setAgent} options={[
+            { value: 'antigravity', label: <><span className="long">Antigravity</span><span className="short">AGY</span></>, disabled: agents && !agents.antigravity, title: agents?.antigravity || '未偵測到' },
             { value: 'claude', label: <><span className="long">Claude Code</span><span className="short">Claude</span></>, disabled: agents && !agents.claude, title: agents?.claude || '未偵測到' },
             { value: 'codex', label: 'Codex', disabled: agents && !agents.codex, title: agents?.codex || '未偵測到' }]} />
           <button className="send" disabled={!ok} onClick={submit} aria-label="開始">{busy ? <span className="spin-ring" /> : <I n="up" s={2.2} />}</button>

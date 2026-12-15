@@ -6,7 +6,7 @@
 // to be nothing, never the reverse. test/fast.test.mts holds every case from the policy and render tests to it.
 // Quotes and backslashes are dropped before matching, so `g''it`, "secrets.json" or secrets\.json cannot slip past
 // a filter that the full shell parser would have caught.
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -106,6 +106,65 @@ export function needsHandler(kind, e) {
   if (kind === 'post') return shell ? RENDER.test(flat(input.command)) : e.tool_name === 'Read' && hasPending(e.session_id);
   if (kind === 'stop') return !e.stop_hook_active && hasPending(e.session_id);
   return true;
+}
+
+/** Map Antigravity hook stdin JSON (camelCase + toolCall) to the canonical hook event shape. */
+export function normalizeAgyEvent(/** @type {any} */ e) {
+  if (!e || typeof e !== 'object') return e;
+  const tc = e.toolCall ?? {}, args = tc.args ?? {}, raw = String(tc.name ?? '');
+  let tool_name = raw;
+  /** @type {Record<string, unknown>} */ let tool_input = { ...args };
+  if (raw === 'run_command') {
+    tool_name = 'Bash';
+    tool_input = { command: args.CommandLine ?? args.command ?? '', run_in_background: Boolean(args.IsDaemon) };
+  } else if (raw === 'read_file' || raw === 'view_file') {
+    tool_name = 'Read';
+    tool_input = { file_path: args.Path ?? args.AbsolutePath ?? args.file_path ?? '' };
+  } else if (raw === 'write_file' || raw === 'write_to_file') {
+    tool_name = 'Write';
+    tool_input = { file_path: args.Path ?? args.TargetFile ?? args.file_path ?? '' };
+  } else if (raw === 'edit_file' || raw === 'replace_file_content' || raw === 'multi_replace_file_content' || raw === 'sed_file') {
+    tool_name = 'Edit';
+    tool_input = { file_path: args.Path ?? args.TargetFile ?? args.file_path ?? '' };
+  } else if (raw === 'notebook_edit') {
+    tool_name = 'NotebookEdit';
+    tool_input = { notebook_path: args.Path ?? args.notebook_path ?? '' };
+  } else if (raw === 'grep_search') {
+    tool_name = 'Grep';
+    tool_input = { path: args.SearchPath ?? args.path ?? '' };
+  }
+  return {
+    session_id: e.conversationId ?? e.session_id ?? 'default',
+    tool_use_id: tc.id ?? e.tool_use_id,
+    cwd: e.cwd,
+    hook_event_name: e.hookEventName ?? e.hook_event_name,
+    tool_name,
+    tool_input,
+    stop_hook_active: Boolean(e.continuationActive ?? e.stop_hook_active),
+  };
+}
+
+/** Queue a note for the next PreInvocation hook (used by Antigravity PostToolUse render feedback). */
+export function queueNote(/** @type {string | undefined} */ session, /** @type {string} */ text) {
+  if (!text) return;
+  try {
+    const d = join(sessionDir(session), 'notes');
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.txt`), text, 'utf8');
+  } catch {}
+}
+
+/** Read and remove all queued notes for a session. */
+export function drainNotes(/** @type {string | undefined} */ session) {
+  const d = join(sessionDir(session), 'notes');
+  /** @type {string[]} */ const out = [];
+  try {
+    for (const f of readdirSync(d).filter((n) => n.endsWith('.txt')).sort()) {
+      const p = join(d, f);
+      try { out.push(readFileSync(p, 'utf8')); rmSync(p, { force: true }); } catch {}
+    }
+  } catch {}
+  return out;
 }
 
 /** PreToolUse of a command that may render: note when it started, keyed by tool_use_id, so PostToolUse can tell the

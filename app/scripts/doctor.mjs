@@ -62,12 +62,16 @@ try {
 } catch { /* statfs unsupported */ }
 
 console.log('\nAI director (at least one)');
+const geminiAgy = join(homedir(), '.gemini', 'bin', IS_WIN ? 'agy.exe' : 'agy');
+const agyBin = process.env.AGY_BIN || (existsSync(geminiAgy) ? geminiAgy : 'agy');
+const agy = run(agyBin, ['--version'], IS_WIN && !/\.exe$/i.test(agyBin));
 const claude = run('claude', ['--version']);
 const codexBin = process.env.CODEX_BIN || 'codex';
 const codex = run(codexBin, ['--version']);
+agy ? ok(`Antigravity ${agy}`) : opt('Antigravity CLI not found', 'install Antigravity CLI (agy) or set AGY_BIN');
 claude ? ok(`Claude Code ${claude}`) : opt('Claude Code CLI not found', 'npm i -g @anthropic-ai/claude-code, then run `claude` once to log in');
 codex ? ok(`Codex ${codex}`) : opt('Codex CLI not found', 'npm i -g @openai/codex, then `codex login`');
-if (!claude && !codex) bad('no agent CLI available', 'install Claude Code or Codex (see above)');
+if (!agy && !claude && !codex) bad('no agent CLI available', 'install Antigravity, Claude Code, or Codex (see above)');
 
 console.log('\nOptional');
 const secretsPath = [join(homedir(), '.reelmimic', 'secrets.json'), join(homedir(), '.clone-studio', 'secrets.json')].find((p) => existsSync(p)) || join(homedir(), '.reelmimic', 'secrets.json');

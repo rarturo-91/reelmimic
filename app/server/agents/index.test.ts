@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AgentEvent } from '../../shared/types.ts';
-import { feedStdout, noteDropped, parseClaude, parseCodex } from './index.ts';
+import { feedStdout, noteDropped, parseAntigravity, parseClaude, parseCodex } from './index.ts';
 
 const run = (parse: typeof parseClaude, lines: object[]) => {
   const events: AgentEvent[] = [], st = { sessionId: null, text: '', ok: false, cost: null, lastError: '' };
@@ -57,6 +57,42 @@ test('Codex failure emits an error', () => {
   const { events, st } = run(parseCodex, [{ type: 'turn.failed', error: { message: 'usage limit reached' } }]);
   assert.equal(st.ok, false);
   assert.deepEqual(events, [{ type: 'error', text: 'usage limit reached' }]);
+});
+
+test('Antigravity stream', () => {
+  const { events, st } = run(parseAntigravity, [
+    { event: 'init', conversation_id: 'c1' },
+    { event: 'step_update', step_update: { conversation_id: 'c1', step_index: 1, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'python analyze.py ref.mp4' } } } },
+    { event: 'step_update', step_update: { conversation_id: 'c1', step_index: 2, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Done', thinking_delta: 'plan shots' } },
+    { event: 'step_update', step_update: { conversation_id: 'c1', step_index: 2, state: 'DONE', step_type: 'agent_response', text_delta: '.' } },
+    { event: 'result', result: { conversation_id: 'c1', status: 'SUCCESS', response: 'All done.' } },
+  ]);
+  assert.deepEqual(events, [
+    { type: 'session', id: 'c1' },
+    { type: 'tool', name: 'run_command', detail: 'python analyze.py ref.mp4' },
+    { type: 'thinking', text: 'plan shots' },
+    { type: 'text', text: 'Done.' },
+  ]);
+  assert.equal(st.ok, true);
+  assert.equal(st.text, 'All done.');
+});
+
+test('Antigravity error result is not ok', () => {
+  const { events, st } = run(parseAntigravity, [{ event: 'result', result: { conversation_id: 'c2', status: 'ERROR', error: 'quota exceeded' } }]);
+  assert.equal(st.ok, false);
+  assert.deepEqual(events, [
+    { type: 'session', id: 'c2' },
+    { type: 'error', text: 'quota exceeded' },
+  ]);
+});
+
+test('feedStdout dispatches by AgentKind including antigravity', () => {
+  const events: AgentEvent[] = [], st = { sessionId: null, text: '', ok: false, cost: null, lastError: '' };
+  const drop = { n: 0, sample: '' };
+  feedStdout(JSON.stringify({ event: 'result', result: { conversation_id: 'c3', status: 'SUCCESS', response: 'ok' } }), 'antigravity', (e) => events.push(e), st, drop);
+  assert.equal(st.sessionId, 'c3');
+  assert.equal(st.ok, true);
+  assert.equal(st.text, 'ok');
 });
 
 test('long tool details are shortened', () => {
