@@ -17,12 +17,13 @@ import { openInputs, alignIfReadyWithNotice, requiredInputs } from './inputs.ts'
 import { flushNotes, fromAnalysis, fromStyle, preProduction } from './preprod.ts';
 import { production } from './production.ts';
 import { stopPrerenders } from './prerender.ts';
+import { ensureQwenTtsModel, getQwenTtsStatus } from './qwen-tts.ts';
 import * as runner from './runner.ts';
 import { active, run } from './runner.ts';
-import { L, PROJECTS, ROOT, ROUND_RANGE, chat, cleanRounds, diskWarning, dirOf, jpath, listFiles, load, now, oneOf, pipe, presetRounds, qualityOf, readJSON, readText, recentLog, rounds, save, update } from './store.ts';
+import { L, PROJECTS, ROOT, ROUND_RANGE, chat, cleanRounds, diskWarning, dirOf, jpath, listFiles, load, log, now, oneOf, pipe, presetRounds, qualityOf, readJSON, readText, recentLog, rounds, save, setStage, update } from './store.ts';
 import { step } from './turn.ts';
 import { DEFAULT_QUALITY, QUALITIES, ROUND_KEYS } from '../shared/types.ts';
-import type { AgentKind, ChatMessage, EngineSnapshot, Job, Lang, Plan, ProjectSummary, Quality, Reference, Review, RoundKey, Rounds, Snapshot, Stage } from '../shared/types.ts';
+import type { AgentKind, ChatMessage, EngineSnapshot, Job, JobSavedStyle, Lang, Plan, ProjectSummary, Quality, Reference, Review, RoundKey, Rounds, Snapshot, Stage, VoiceCloneConfig } from '../shared/types.ts';
 import type { Production } from './types.ts';
 
 export { ROUND_KEYS };
@@ -76,14 +77,14 @@ export function snapshot(id: string): Snapshot {
 // Project name: the given title, else the brief's first non-empty line, else a placeholder in the project's language.
 // Cut by characters, not UTF-16 units, so an emoji at the limit isn't split in half.
 export function projectTitle(title: string | undefined, brief: string, lang: Lang) {
-  const name = (title || '').trim() || brief.split('\n').map((l) => l.trim()).find(Boolean) || (lang === 'en' ? 'Untitled' : '未命名');
+  const name = (title || '').trim() || brief.split('\n').map((l) => l.trim()).find(Boolean) || (lang === 'es' ? 'Sin título' : lang === 'en' ? 'Untitled' : '未命名');
   return Array.from(name).slice(0, 40).join('');
 }
 
-export function createJob({ id, title, agent, brief, reference, lang = 'zh-TW', settings = {}, quality = DEFAULT_QUALITY }: { id: string; title: string; agent: AgentKind; brief: string; reference: Reference; lang?: Lang; settings?: Partial<Rounds>; quality?: Quality }) {
+export function createJob({ id, title, agent, brief, reference, lang = 'zh-TW', settings = {}, quality = DEFAULT_QUALITY, savedStyle, voiceClone }: { id: string; title: string; agent: AgentKind; brief: string; reference: Reference; lang?: Lang; settings?: Partial<Rounds>; quality?: Quality; savedStyle?: JobSavedStyle; voiceClone?: VoiceCloneConfig }) {
   const d = dirOf(id); mkdirSync(join(d, 'inputs'), { recursive: true }); mkdirSync(join(d, 'analysis'), { recursive: true });
   writeFileSync(join(d, 'brief.md'), brief || '');
-  const job: Job = { id, title, agent, lang, reference, settings, quality, stage: 'new', sessionId: null, sessions: {}, createdAt: now(), chat: [], log: [], needs: [], waived: [], pipeline: {} };
+  const job: Job = { id, title, agent, lang, reference, settings, quality, ...(savedStyle ? { savedStyle } : {}), ...(voiceClone ? { voiceClone } : {}), stage: 'new', sessionId: null, sessions: {}, createdAt: now(), chat: [], log: [], needs: [], waived: [], pipeline: {} };
   save(job);
   return job;
 }
@@ -143,7 +144,36 @@ export function autoResume(ids: string[], gapMs = 5000) {
 }
 
 // ---------- the user's actions (each one is the project's single flow) ----------
-export const start = (id: string) => run(id, () => fromAnalysis(id));
+export const start = (id: string) => run(id, async () => {
+  const d = dirOf(id), j = load(id);
+  if (j.voiceClone?.engine === 'qwen3-tts') {
+    const st = await getQwenTtsStatus();
+    if (!st.modelDownloaded) {
+      chat(id, 'system', L(
+        id,
+        '尚未下載 Qwen3-TTS-12Hz-1.7B-Base 模型，開始流程前將自動下載…',
+        'Qwen3-TTS-12Hz-1.7B-Base is not downloaded yet. Downloading automatically before starting the workflow…',
+        'El modelo Qwen3-TTS-12Hz-1.7B-Base no está instalado localmente. Descargando automáticamente antes de iniciar el flujo…',
+      ));
+      const dl = await ensureQwenTtsModel((line) => log(id, { type: 'text', text: line }));
+      if (!dl.ok) {
+        setStage(id, 'error', { failed: 'new', error: dl.error || 'Failed to download Qwen3-TTS-12Hz-1.7B-Base' });
+        return;
+      }
+      chat(id, 'system', L(
+        id,
+        'Qwen3-TTS-12Hz-1.7B-Base 下載完成，開始執行流程。',
+        'Qwen3-TTS-12Hz-1.7B-Base downloaded and ready. Starting workflow…',
+        'Qwen3-TTS-12Hz-1.7B-Base descargado y listo. Iniciando el flujo…',
+      ));
+    }
+  }
+  if (load(id).savedStyle && existsSync(join(d, 'analysis', 'STYLE.md')) && existsSync(join(d, 'analysis', 'route.json'))) {
+    await preProduction(id);
+    return;
+  }
+  await fromAnalysis(id);
+});
 
 export const PRE_PLAN: Stage[] = ['new', 'analyzing', 'styling', 'styled', 'planning', 'replanning'];   // notes allowed while busy here
 export type MessageMeta = Pick<ChatMessage, 'shot' | 'time' | 'attachments' | 'notes'>;
@@ -194,7 +224,10 @@ async function productionNote(id: string, msg: string) {
 function snapshotEngine(id: string): EngineSnapshot | null {
   const route = readJSON<{ engine?: string }>(join(dirOf(id), 'analysis', 'route.json')) || {}, eng = route.engine;
   if (!eng) return null;
-  const src = join(ROOT, '.claude', 'skills', eng), dst = join(dirOf(id), 'build', 'engine', eng);
+  const dst = join(dirOf(id), 'build', 'engine', eng);
+  const existing = readJSON<EngineSnapshot>(join(dst, 'SNAPSHOT.json'));
+  if (existing && existing.engine === eng) return existing;
+  const src = join(ROOT, '.claude', 'skills', eng);
   if (!existsSync(src)) return null;
   mkdirSync(dst, { recursive: true });
   cpSync(src, dst, { recursive: true, filter: (f) => !/node_modules|[\\/]\.git([\\/]|$)/.test(f) });

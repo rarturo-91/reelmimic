@@ -2,7 +2,7 @@
 // Files written by agents (plan.json, reviews, critique…) follow CONTRACT.md; only the fields the app reads are typed here.
 
 export type AgentKind = 'antigravity' | 'claude' | 'codex';
-export type Lang = 'zh-TW' | 'en' | 'zh-CN';
+export type Lang = 'zh-TW' | 'en' | 'zh-CN' | 'es';
 
 export type Stage =
   | 'new' | 'analyzing' | 'styling' | 'styled' | 'planning' | 'replanning' | 'plan_review'
@@ -34,9 +34,49 @@ export interface Config extends Rounds {
   maxAgentsGlobal: number;
   maxReviews: number;
   overlapCast: boolean;
+  localFirst: boolean;   // deterministic local checks replace some LLM review turns (LOCAL_FIRST=0 turns it off)
 }
 
-export interface Reference { type: 'file' | 'url'; src: string }
+export interface Reference { type: 'file' | 'url' | 'style'; src: string }
+
+export interface SavedStyle {
+  id: string;
+  name: string;
+  sourceProjectId?: string;
+  sourceUrl?: string;
+  engine?: string;
+  engineFrozen?: boolean;
+  style?: string;
+  medium?: string;
+  createdAt: string;
+  updatedAt: string;
+  thumb: string | null;
+  variation?: string;
+  parentStyleId?: string;
+}
+
+export interface JobSavedStyle {
+  id: string;
+  name: string;
+  variation?: string;
+  autoVary?: boolean;
+}
+
+export interface VoiceCloneConfig {
+  engine: 'qwen3-tts';
+  model: 'Qwen/Qwen3-TTS-12Hz-1.7B-Base';
+  refAudio: string;
+  refText?: string;
+}
+
+export interface QwenTtsStatus {
+  state: 'idle' | 'downloading' | 'ready' | 'error';
+  modelId: string;
+  modelDownloaded: boolean;
+  depsInstalled: boolean;
+  missingPackages: string[];
+  message?: string;
+}
 
 export interface ChatMessage {
   role: 'user' | 'agent' | 'builder' | 'critic' | 'system';
@@ -112,6 +152,8 @@ export interface Job {
   reference: Reference;
   settings: Partial<Rounds>;
   quality?: Quality;   // missing on projects made before modes existed: they ran the 'fine' line
+  savedStyle?: JobSavedStyle;
+  voiceClone?: VoiceCloneConfig;
   stage: Stage;
   failed?: Stage | null;
   error?: string | null;

@@ -33,6 +33,9 @@ export const CONFIG: Config = {
   // Build shots while the cast gate is still running? Faster, but on real runs character files changed under the
   // builders and every segment needed an extra round (0nczg, 4f1jx, 1qo20, 7e45u). Off by default: quality first.
   overlapCast: process.env.OVERLAP_CAST === '1',
+  // Local-first: motion_check/compare run on the server and stand in for LLM turns where they decide the same thing
+  // (hard defects → straight to fix; fast mode: batched shot reviews, no line-up check, no re-critique of a clean film).
+  localFirst: process.env.LOCAL_FIRST !== '0',
 };
 
 // Review/fix round limits: CONFIG holds the defaults; a project can set its own (job.settings), read at every check so a
@@ -63,7 +66,10 @@ export const now = () => new Date().toISOString();
 export const dirOf = (id: string) => join(PROJECTS, id);
 export const jpath = (id: string) => join(dirOf(id), 'job.json');
 // System messages in the project's language (Simplified Chinese is converted from the Chinese text by the UI).
-export const L = (id: string, zh: string, en: string) => (load(id).lang === 'en' ? en : zh);
+export const L = (id: string, zh: string, en: string, es?: string) => {
+  const l = load(id).lang;
+  return l === 'es' ? (es ?? en) : l === 'en' ? en : zh;
+};
 export const CANCELLED = { zh: '已取消', en: 'Cancelled' };   // the error text of a cancelled turn (notify.ts stays quiet on it)
 // job.json carries no event log: rewriting the whole file for every agent event (a dozen agents streaming at once) was
 // most of the server's disk work. The log is logs/events.jsonl (complete), and the latest LOG_KEEP events are kept in

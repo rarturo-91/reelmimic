@@ -53,12 +53,28 @@ def fetch(src, out):
     # a URL: yt-dlp (the user is responsible for having the right to use the material)
     tmpl = os.path.join(out, "source.%(ext)s")
     r = run([sys.executable, "-m", "yt_dlp", "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4",
-             "-o", tmpl, "--no-playlist", src])
+             "--write-info-json", "-o", tmpl, "--no-playlist", src])
     if r.returncode:
         sys.exit("download failed:\n" + r.stderr[-2000:])
     for f in os.listdir(out):
-        if f.startswith("source."): return os.path.join(out, f)
+        if f.startswith("source.") and not f.endswith(".info.json"): return os.path.join(out, f)
     sys.exit("download produced no file")
+
+
+def read_source_meta(out):
+    info_path = os.path.join(out, "source.info.json")
+    if not os.path.isfile(info_path):
+        return None
+    try:
+        with open(info_path, encoding="utf-8") as f:
+            d = json.load(f)
+        meta = {k: d.get(k) for k in ("uploader", "uploader_id", "channel", "webpage_url", "extractor") if d.get(k)}
+        return meta or None
+    except Exception:
+        return None
+    finally:
+        try: os.remove(info_path)
+        except OSError: pass
 
 
 def detect_crop(path, dur, w, h):
@@ -372,6 +388,7 @@ def main():
         print(f"cache   same reference analysed before ({key}): reused")
         summary(rep, a.out); return
     src = fetch(a.src, a.out)
+    source_meta = read_source_meta(a.out)
     info = probe(src)
     crop = None
     if info["width"]:
@@ -382,7 +399,7 @@ def main():
     cuts = shots(vid) if info["width"] else []
     lens = [b - a_ for a_, b in cuts]
     if info["width"]: sheets(vid, info["duration"], cuts, a.out)
-    rep = {"source": os.path.basename(src), "input": a.src, "video": info, "crop": crop, "analysed": os.path.basename(vid),
+    rep = {"source": os.path.basename(src), "input": a.src, **({"source_meta": source_meta} if source_meta else {}), "video": info, "crop": crop, "analysed": os.path.basename(vid),
            "shots": cuts, "pacing": {"count": len(cuts), "mean_shot_s": round(sum(lens) / len(lens), 2) if lens else None,
                                      "shortest_s": round(min(lens), 2) if lens else None, "longest_s": round(max(lens), 2) if lens else None},
            "audio": aud.result(),

@@ -44,16 +44,17 @@ const SPEED = `效率規則（不能省略任何檢查，只是不浪費時間�
   絕不可以留著背景渲染就結束回合，必須寫的輸出檔（例如 out/video.mp4）在回合結束前一定要已經存在。
 - 先把要看的時間點想好再一次截，不要一張一張截；改完一批問題再一次重截驗證。`;
 
-const LANG_NAME: Record<Lang, string> = { 'zh-TW': '繁體中文', en: 'English', 'zh-CN': '简体中文' };
+const LANG_NAME: Record<Lang, string> = { 'zh-TW': '繁體中文', en: 'English', 'zh-CN': '简体中文', es: 'Español' };
 
 const HEADER = (p: BaseVars, role = '導演') => `你是「風格克隆影片工作室」的${role} agent，工作目錄是 repo 根目錄。
 本專案資料夾：${p.dir}（以下路徑都相對於它，除非寫明 repo 根目錄）
 先讀：${SKILL}/SKILL.md（流程與規則）與 ${SKILL}/CONTRACT.md（檔案格式，必須照寫）。
 ${process.env.PYTHON && process.env.PYTHON !== 'python' ? `這台電腦的 Python 指令是 \`${process.env.PYTHON}\`：下面（和 skill 文件）寫 python 的地方都用它執行。
 ` : ''}這一輪只做下面指定的步驟，做完就停，最後用 3–6 行${LANG_NAME[p.lang] || '繁體中文'}回報重點（不要貼整份檔案）。${p.lang && p.lang !== 'zh-TW' ? `
-使用者的介面語言是 ${LANG_NAME[p.lang]}：回報與企劃裡給人看的文字（plan.json、STORYBOARD.md）都用${LANG_NAME[p.lang]}寫；影片裡的字幕與旁白語言照使用者的需求。` : ''}
-${RULES}
-${SPEED}`;
+使用者的介面語言是 ${LANG_NAME[p.lang]}：回報、風格拆解（analysis/STYLE.md、analysis/route.json 的 why）與企劃裡給人看的文字（plan.json、STORYBOARD.md）都用${LANG_NAME[p.lang]}寫；影片裡的字幕與旁白語言照使用者的需求。` : ''}
+${p.voiceClone ? `本專案啟用了本地語音複製（Qwen3-TTS-12Hz-1.7B-Base）：旁白配音請使用 \`python ${SKILL}/scripts/qwen_tts_clone.py --ref-audio "${p.dir}/${p.voiceClone.refAudio}"${p.voiceClone.refText ? ` --ref-text "${p.voiceClone.refText.replace(/"/g, '\\"')}"` : ''} --text "..." --out ...\` 合成（不要再要求使用者手動找配音）。\n` : ''}若 ${p.dir}/build/engine/<engine>/SNAPSHOT.json 已存在（來自已儲存風格），代表製作技能已直接連結就緒，可直接使用該快照。\n${RULES}
+${SPEED}
+若 ${p.dir}/analysis/STYLE.md 內含有 \`## Style Variation\` 或 \`## Autonomous Creative Variation\` 區塊，請務必在企劃與製作時嚴格套用其中的風格變化指示（例如自主變化配色、字體、運鏡與繪畫風格，同時保留原有的節奏與品質）。`;
 
 // Quality mode (job.quality, chosen by the user): where every frame is checked, and what blocks.
 // fine is the line that made v8z8p (every pose change checked frame by frame); fast keeps only what a viewer sees at once.
@@ -382,6 +383,7 @@ ${p.quality === 'fast' ? `
 < 4 的項目）都放 nice_to_have，使用者升級品質時會照它修。下面「必須有對應 must_fix」的規則在快速模式不適用。
 ` : ''}
 
+若 out/check/critic/overview_0.5s.jpg、out/check/critic/peak_*_vs_ref.jpg、out/check/style_distance.json 或 out/check/motion/motion.json 已經存在且比 out/video.mp4 新，代表本地工具已預先算好：直接 Read 查看即可，不必重跑 FFmpeg、clip_strip.py 或 compare.py。
 1. 參考片：analysis/report.json、peaks.json、sheet 圖。
 2. **高潮對決（最先做、最重要）**：plan.peaks 每一個，用 clip_strip.py 做 out/check/critic/peak_<n>_vs_ref.jpg
    （我們：build_from_s 到 hit_s+hold_after_s；參考：peaks.json 的 from–to），打開逐格比：鋪陳、屏息、爆點那一格、停住、畫面密度、主體大小、聲音落點
